@@ -1,0 +1,88 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { encodeShowTitleTags } from "@/lib/master-data";
+import { syncUserCalendar } from "@/lib/sync-engine";
+import type { FavoritePlayer, FavoriteTeam } from "@/lib/types";
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json(
+      { error: "認証が必要です。ログインしてください。" },
+      { status: 401 }
+    );
+  }
+
+  try {
+    // リクエストボディに設定が含まれていれば同期前に保存
+    let body: {
+      favorite_teams?: FavoriteTeam[];
+      favorite_players?: FavoritePlayer[];
+      show_title_tags?: boolean;
+      default_color_id?: string;
+    } | null = null;
+
+    try {
+      const text = await request.text();
+      if (text) {
+        body = JSON.parse(text);
+      }
+    } catch {
+      body = null;
+    }
+
+    if (body) {
+      const adminSupabase = createAdminClient();
+      const upsertPayload: Record<string, unknown> = {
+        user_id: user.id,
+        email: user.email ?? null,
+      };
+      if (Array.isArray(body.favorite_teams)) {
+        upsertPayload.favorite_teams = body.favorite_teams;
+      }
+      if (Array.isArray(body.favorite_players)) {
+        upsertPayload.favorite_players = body.favorite_players;
+      }
+      if (typeof body.show_title_tags === "boolean") {
+        upsertPayload.default_color_id = encodeShowTitleTags(
+          body.show_title_tags
+        );
+      } else if (
+        typeof body.default_color_id === "string" &&
+        body.default_color_id
+      ) {
+        upsertPayload.default_color_id = body.default_color_id;
+      }
+
+      const { error: saveError } = await adminSupabase
+        .from("user_settings")
+        .upsert(upsertPayload, { onConflict: "user_id" });
+
+      if (saveError) {
+        return NextResponse.json(
+          { error: `設定の保存に失敗しました: ${saveError.message}` },
+          { status: 500 }
+        );
+      }
+    }
+
+    const summary = await syncUserCalendar(user.id);
+    return NextResponse.json(summary);
+  } catch (err) {
+    console.error("[api/sync] error:", err);
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Googleカレンダーの同期中にエラーが発生しました。",
+      },
+      { status: 500 }
+    );
+  }
+}
