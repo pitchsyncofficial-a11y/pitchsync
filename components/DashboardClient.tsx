@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { ColorPalettePicker } from "@/components/ColorPalettePicker";
 import { CalendarTemplateEditor } from "@/components/CalendarTemplateEditor";
+import { CountryFlag, type FlagCode } from "@/components/CountryFlag";
 import {
   DEFAULT_DESCRIPTION_TEMPLATE,
   DEFAULT_TITLE_TEMPLATE,
@@ -53,7 +54,9 @@ type StandingLeagueCode = "SA" | "PL" | "PD" | "BL1" | "FL1";
 
 interface StandingLeagueTab {
   code: StandingLeagueCode;
-  label: string;
+  leagueName: string;
+  countryJa: string;
+  flagCode: FlagCode;
   countryEn: string;
   clSpots: number;
   elSpots: number;
@@ -64,7 +67,9 @@ interface StandingLeagueTab {
 const STANDING_LEAGUE_TABS: StandingLeagueTab[] = [
   {
     code: "SA",
-    label: "Serie A (🇮🇹 イタリア)",
+    leagueName: "Serie A",
+    countryJa: "イタリア",
+    flagCode: "IT",
     countryEn: "Italy",
     clSpots: 4,
     elSpots: 5,
@@ -73,7 +78,9 @@ const STANDING_LEAGUE_TABS: StandingLeagueTab[] = [
   },
   {
     code: "PL",
-    label: "Premier League (🏴 イングランド)",
+    leagueName: "Premier League",
+    countryJa: "イングランド",
+    flagCode: "ENG",
     countryEn: "England",
     clSpots: 4,
     elSpots: 5,
@@ -82,7 +89,9 @@ const STANDING_LEAGUE_TABS: StandingLeagueTab[] = [
   },
   {
     code: "PD",
-    label: "La Liga (🇪🇸 スペイン)",
+    leagueName: "La Liga",
+    countryJa: "スペイン",
+    flagCode: "ES",
     countryEn: "Spain",
     clSpots: 4,
     elSpots: 5,
@@ -91,7 +100,9 @@ const STANDING_LEAGUE_TABS: StandingLeagueTab[] = [
   },
   {
     code: "BL1",
-    label: "Bundesliga (🇩🇪 ドイツ)",
+    leagueName: "Bundesliga",
+    countryJa: "ドイツ",
+    flagCode: "DE",
     countryEn: "Germany",
     clSpots: 4,
     elSpots: 5,
@@ -100,7 +111,9 @@ const STANDING_LEAGUE_TABS: StandingLeagueTab[] = [
   },
   {
     code: "FL1",
-    label: "Ligue 1 (🇫🇷 フランス)",
+    leagueName: "Ligue 1",
+    countryJa: "フランス",
+    flagCode: "FR",
     countryEn: "France",
     clSpots: 4,
     elSpots: 5,
@@ -836,9 +849,8 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     });
   };
 
-  const getLeagueBadgeLabel = (code: PlayerLeagueCode): string => {
-    const tab = PLAYER_LEAGUE_TABS.find((t) => t.code === code);
-    return tab ? `${tab.flag} ${tab.label}` : code;
+  const getPlayerLeagueMeta = (code: PlayerLeagueCode) => {
+    return PLAYER_LEAGUE_TABS.find((t) => t.code === code);
   };
 
   return (
@@ -1165,13 +1177,18 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setSelectedLeagueTab(tab.code)}
-                      className={`inline-flex items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                         active
                           ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-sm"
                           : "border-white/10 bg-slate-950/70 text-slate-400 hover:border-white/20 hover:text-slate-200"
                       }`}
                     >
-                      {tab.label}
+                      <span>{tab.leagueName}</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] opacity-90">
+                        <span>(</span>
+                        <CountryFlag code={tab.flagCode} size="xs" />
+                        <span>{tab.countryJa})</span>
+                      </span>
                     </button>
                   );
                 })}
@@ -1600,8 +1617,9 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                   <Users className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-white">
-                    日本人選手（欧州5大リーグ）
+                  <h2 className="flex items-center gap-2 text-lg font-bold text-white">
+                    <span>日本人選手（欧州5大リーグ）</span>
+                    <CountryFlag code="JP" size="sm" />
                   </h2>
                   <p className="text-xs text-slate-400">
                     2026-27シーズン所属クラブの試合を自動同期
@@ -1657,7 +1675,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                           : "border-white/10 bg-slate-950/70 text-slate-400 hover:border-white/20 hover:text-slate-200"
                       }`}
                     >
-                      <span>{tab.flag}</span>
+                      <CountryFlag code={tab.flagCode} size="sm" />
                       <span>{tab.label}</span>
                       <span
                         className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
@@ -1710,11 +1728,19 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                             <p className="truncate text-xs font-bold leading-tight">
                               {player.name}
                             </p>
-                            <p className="truncate text-[10px] text-slate-400">
-                              {player.teamName}
-                              {playerQuery.trim()
-                                ? ` • ${getLeagueBadgeLabel(player.league)}`
-                                : ""}
+                            <p className="flex items-center gap-1 truncate text-[10px] text-slate-400">
+                              <span className="truncate">{player.teamName}</span>
+                              {playerQuery.trim() && (() => {
+                                const meta = getPlayerLeagueMeta(player.league);
+                                if (!meta) return null;
+                                return (
+                                  <span className="inline-flex shrink-0 items-center gap-1">
+                                    <span>•</span>
+                                    <CountryFlag code={meta.flagCode} size="xs" />
+                                    <span>{meta.label}</span>
+                                  </span>
+                                );
+                              })()}
                             </p>
                           </div>
                         </div>

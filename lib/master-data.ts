@@ -292,17 +292,17 @@ export type ClubCountryCode = "IT" | "GB" | "ES" | "DE" | "FR";
 
 export interface ClubCountryTab {
   code: ClubCountryCode;
-  flag: string;
+  flagCode: "IT" | "ENG" | "ES" | "DE" | "FR";
   label: string;
   leagueLabel: string;
 }
 
 export const CLUB_COUNTRY_TABS: ClubCountryTab[] = [
-  { code: "IT", flag: "🇮🇹", label: "イタリア", leagueLabel: "Serie A" },
-  { code: "GB", flag: "🏴", label: "イングランド", leagueLabel: "Premier League" },
-  { code: "ES", flag: "🇪🇸", label: "スペイン", leagueLabel: "La Liga" },
-  { code: "DE", flag: "🇩🇪", label: "ドイツ", leagueLabel: "Bundesliga" },
-  { code: "FR", flag: "🇫🇷", label: "フランス", leagueLabel: "Ligue 1" },
+  { code: "IT", flagCode: "IT", label: "イタリア", leagueLabel: "Serie A" },
+  { code: "GB", flagCode: "ENG", label: "イングランド", leagueLabel: "Premier League" },
+  { code: "ES", flagCode: "ES", label: "スペイン", leagueLabel: "La Liga" },
+  { code: "DE", flagCode: "DE", label: "ドイツ", leagueLabel: "Bundesliga" },
+  { code: "FR", flagCode: "FR", label: "フランス", leagueLabel: "Ligue 1" },
 ];
 
 export interface MasterClub {
@@ -1151,16 +1151,16 @@ export type PlayerLeagueCode = "PL" | "PD" | "SA" | "BL1" | "FL1";
 
 export interface PlayerLeagueTab {
   code: PlayerLeagueCode;
-  flag: string;
+  flagCode: "ENG" | "ES" | "IT" | "DE" | "FR";
   label: string;
 }
 
 export const PLAYER_LEAGUE_TABS: PlayerLeagueTab[] = [
-  { code: "PL", flag: "🏴", label: "プレミア" },
-  { code: "PD", flag: "🇪🇸", label: "ラ・リーガ" },
-  { code: "SA", flag: "🇮🇹", label: "セリエA" },
-  { code: "BL1", flag: "🇩🇪", label: "ブンデス" },
-  { code: "FL1", flag: "🇫🇷", label: "リーグ・アン" },
+  { code: "PL", flagCode: "ENG", label: "プレミア" },
+  { code: "PD", flagCode: "ES", label: "ラ・リーガ" },
+  { code: "SA", flagCode: "IT", label: "セリエA" },
+  { code: "BL1", flagCode: "DE", label: "ブンデス" },
+  { code: "FL1", flagCode: "FR", label: "リーグ・アン" },
 ];
 
 export interface MasterJapanesePlayer {
