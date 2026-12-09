@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncUserCalendar } from "@/lib/sync-engine";
 
+export const maxDuration = 60;
+
 async function handleCronSync(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  const authHeader = request.headers.get("authorization");
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const authHeader = request.headers.get("authorization")?.trim();
 
   if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json(
@@ -34,6 +36,7 @@ async function handleCronSync(request: Request) {
       status: "success" | "error";
       created?: number;
       updated?: number;
+      deleted?: number;
       totalFixtures?: number;
       error?: string;
     }> = [];
@@ -47,6 +50,7 @@ async function handleCronSync(request: Request) {
           status: "success",
           created: summary.created,
           updated: summary.updated,
+          deleted: summary.deleted ?? 0,
           totalFixtures: summary.totalFixtures,
         });
       } catch (err) {

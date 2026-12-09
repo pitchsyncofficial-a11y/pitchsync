@@ -21,7 +21,7 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : "https://pitchsync.vercel.app");
+    : "https://pitchsync-ebon.vercel.app");
 
 export const viewport: Viewport = {
   width: "device-width",

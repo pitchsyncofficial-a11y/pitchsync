@@ -10,37 +10,47 @@ jobs:
   trigger-sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate required secrets
+      - name: Validate CRON_SECRET
         env:
-          APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          if [ -z "$APP_URL" ]; then
-            echo "Error: Repository Secret 'APP_URL' is not set."
-            exit 1
-          fi
           if [ -z "$CRON_SECRET" ]; then
             echo "Error: Repository Secret 'CRON_SECRET' is not set."
+            echo "Please add CRON_SECRET in Settings > Secrets and variables > Actions."
             exit 1
           fi
 
       - name: Call PitchSync Cron Sync API
         env:
-          APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          ENDPOINT="${APP_URL%/}/api/cron/sync"
-          echo "Triggering sync endpoint..."
-          HTTP_STATUS=$(curl -sS -w "%{http_code}" -o /tmp/sync_response.json \
+          ENDPOINT="https://pitchsync-ebon.vercel.app/api/cron/sync"
+          echo "Requesting GET ${ENDPOINT}"
+
+          set +e
+          HTTP_STATUS=$(curl -sS -X GET \
             --max-time 120 \
-            --retry 2 \
-            --retry-delay 5 \
             -H "Authorization: Bearer ${CRON_SECRET}" \
+            -w "%{http_code}" \
+            -o /tmp/sync_response.txt \
             "${ENDPOINT}")
+          CURL_EXIT=$?
+          set -e
+
           echo "HTTP Status: ${HTTP_STATUS}"
-          cat /tmp/sync_response.json
+          echo "--- Response Body ---"
+          cat /tmp/sync_response.txt || true
           echo ""
-          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
-            echo "Sync request failed with HTTP ${HTTP_STATUS}"
+          echo "---------------------"
+
+          if [ "$CURL_EXIT" -ne 0 ]; then
+            echo "curl failed with exit code ${CURL_EXIT}"
+            exit "$CURL_EXIT"
+          fi
+
+          if [ "$HTTP_STATUS" != "200" ]; then
+            echo "Error: Sync endpoint returned HTTP ${HTTP_STATUS} (expected 200)."
             exit 1
           fi
+
+          echo "Auto-sync completed successfully!"
