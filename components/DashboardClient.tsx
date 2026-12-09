@@ -768,7 +768,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
       type: "info",
       title: "Googleカレンダーへ同期しています...",
       detail:
-        "リーグ戦・CL・EL・各国カップ戦の確定試合を取得し、チェック解除された今後の予定の差分削除と同期を実行しています。",
+        "リーグ戦・CL・EL・各国カップ戦の確定試合を取得し、チェック解除された予定の差分削除と同期を実行しています。",
     });
 
     try {

@@ -14,7 +14,6 @@ import {
   buildCalendarEventPayload,
   deleteCalendarEvent,
   ensurePitchSyncCalendar,
-  listFutureCalendarEventIds,
   refreshGoogleAccessToken,
   upsertCalendarEvent,
 } from "./google-calendar";
@@ -77,7 +76,7 @@ function buildMatchDedupKey(fixture: ApiFootballFixture): string {
  * 指定ユーザーの Google カレンダー同期を実行するコアエンジン
  * - リーグ戦・CL は football-data.org API v4 から取得
  * - EL・UECL・各国国内カップ戦・スーパー杯は API-Football で補完取得
- * - チェック解除された対象の「今後の試合予定」のみ差分削除（過去試合＆残存対象との対戦は保護）
+ * - チェック解除された対象の同期済み予定は過去・未来を問わずすべて差分削除（残存対象との対戦試合は保護）
  * - ユーザーごとのカスタム文言テンプレートを反映（手動同期・毎朝4:00 Cron 共通）
  */
 export async function syncUserCalendar(
@@ -140,7 +139,6 @@ export async function syncUserCalendar(
   }
 
   const season = getCurrentFootballSeason();
-  const now = new Date();
 
   // 3. 既存の synced_events を取得（重複防止＆チェック解除時の差分削除に使用）
   const { data: syncedRows } = await adminSupabase
@@ -348,7 +346,8 @@ export async function syncUserCalendar(
     }
   }
 
-  // 6. 確定試合（登録・更新対象）と削除対象（チェック解除された今後の予定 ＋ 仮日程）を算出
+  // 6. 確定試合（登録・更新対象）と削除対象（チェック解除された全予定＋仮日程）を算出
+  // ※ 現在チェックが残っている別クラブ・選手との対戦試合は過去・未来を問わず confirmedFixtureIds に含まれるため保護される
   const allEntries = Array.from(fixtureMap.values()).sort(
     (a, b) => a.fixture.fixture.timestamp - b.fixture.fixture.timestamp
   );
@@ -359,44 +358,11 @@ export async function syncUserCalendar(
   const confirmedFixtureIds = new Set<number>(
     confirmedEntries.map((e) => e.fixture.fixture.id)
   );
-  const unconfirmedFixtureIds = new Set<number>(
-    allEntries
-      .filter((e) => !isSyncAllowedStatus(e.fixture))
-      .map((e) => e.fixture.fixture.id)
-  );
 
-  // チェック解除された対象、または今回対象外になった synced_events があるか確認
-  const orphanSyncedRecords = syncedRecords.filter(
+  // チェックが外れた対象の試合（過去・未来すべて）および今回対象外になった仮日程をすべて削除対象とする
+  const recordsToDelete = syncedRecords.filter(
     (row) => !confirmedFixtureIds.has(row.fixture_id)
   );
-
-  let recordsToDelete: SyncedEventRecord[] = [];
-  if (orphanSyncedRecords.length > 0) {
-    // Googleカレンダー上で「現在時刻以降の今後の予定」のイベントID一覧を1回だけ取得
-    let futureEventIds: Set<string>;
-    try {
-      futureEventIds = await listFutureCalendarEventIds(
-        accessToken,
-        calendarId,
-        now
-      );
-    } catch (err) {
-      console.warn(
-        "[sync] 今後の予定一覧取得に失敗したため、未定日程のみ掃除します:",
-        err
-      );
-      futureEventIds = new Set<string>();
-    }
-
-    recordsToDelete = orphanSyncedRecords.filter((row) => {
-      // 1. 今回 SCHEDULED / POSTPONED / CANCELLED になった仮日程は掃除対象
-      if (unconfirmedFixtureIds.has(row.fixture_id)) {
-        return true;
-      }
-      // 2. チェック解除された対象の試合は「現在時刻以降の今後の予定」のみ削除（過去の試合は残す）
-      return futureEventIds.has(row.google_event_id);
-    });
-  }
 
   let created = 0;
   let updated = 0;
@@ -405,7 +371,7 @@ export async function syncUserCalendar(
 
   const CONCURRENCY = 4;
 
-  // 6-a. 差分削除（チェック解除された今後の試合予定 ＆ 仮日程）
+  // 6-a. 差分削除（チェック解除された全同期済み予定 ＆ 仮日程）
   for (let i = 0; i < recordsToDelete.length; i += CONCURRENCY) {
     const batch = recordsToDelete.slice(i, i + CONCURRENCY);
     await Promise.all(
@@ -504,7 +470,7 @@ export async function syncUserCalendar(
   if (favoriteTeams.length === 0 && favoritePlayers.length === 0) {
     message =
       deleted > 0
-        ? `同期完了（${summaryCountsText}）。チェックが外れた今後の試合予定を削除しました（過去の試合は保持されています）。`
+        ? `同期完了（${summaryCountsText}）。チェックが外れた試合予定をすべて削除しました。`
         : "同期対象のクラブ・選手が登録されていません（0件追加 / 0件更新 / 0件削除）。";
   } else if (unresolvedTeams.length > 0) {
     message = `${summaryCountsText}（※一部未対応クラブ: ${unresolvedTeams.join(", ")}）`;
