@@ -124,14 +124,14 @@ const MOCK_EVENTS = [
 
 export default function HomePage() {
   return (
-    <div className="relative min-h-screen flex flex-col overflow-hidden bg-[#060913]">
+    <div className="relative min-h-screen flex flex-col overflow-hidden bg-transparent">
       {/* 背景グロー＆ピッチグリッド */}
       <div className="pointer-events-none absolute inset-0 pitch-grid opacity-70" />
       <div className="pointer-events-none absolute -top-40 left-1/2 h-[540px] w-[760px] -translate-x-1/2 rounded-full bg-emerald-500/15 blur-[140px]" />
       <div className="pointer-events-none absolute top-1/3 -right-40 h-[420px] w-[420px] rounded-full bg-sky-500/10 blur-[130px]" />
 
       {/* ヘッダー */}
-      <header className="relative z-20 border-b border-white/10 bg-[#060913]/80 backdrop-blur-xl">
+      <header className="relative z-20 border-b border-white/10 bg-[#060913]/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/25">
@@ -207,7 +207,7 @@ export default function HomePage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <RefreshCw className="h-4 w-4 text-emerald-400" />
-                  毎朝4:00(JST)に最新日程・スコアを自動更新
+                  毎日 7:00・20:00 (JST) に最新日程・スコアを自動更新
                 </span>
               </div>
             </div>
@@ -278,7 +278,7 @@ export default function HomePage() {
         </section>
 
         {/* 特徴グリッド */}
-        <section className="border-t border-white/10 bg-slate-950/50 py-16 sm:py-20">
+        <section className="border-t border-white/10 bg-slate-950/55 py-16 backdrop-blur-md sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-12 max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
@@ -341,8 +341,8 @@ export default function HomePage() {
                 },
                 {
                   step: "03",
-                  title: "今すぐ同期＆毎日自動更新",
-                  desc: "ボタン1つで即座にカレンダーへ反映。以降は毎朝4時に日程変更や試合結果も自動アップデート。",
+                  title: "今すぐ同期＆毎日2回自動更新",
+                  desc: "ボタン1つで即座にカレンダーへ反映。以降は毎日朝7:00・夜20:00に日程変更や試合結果も自動アップデート。",
                 },
               ].map((item) => (
                 <div

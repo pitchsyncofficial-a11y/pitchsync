@@ -23,6 +23,7 @@ interface CalendarTemplateEditorProps {
   onChangeTitle: (value: string) => void;
   onChangeDescription: (value: string) => void;
   onResetToDefault: () => void;
+  defaultOpen?: boolean;
 }
 
 interface PreviewSample {
@@ -140,8 +141,9 @@ export function CalendarTemplateEditor({
   onChangeTitle,
   onChangeDescription,
   onResetToDefault,
+  defaultOpen = false,
 }: CalendarTemplateEditorProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [activeField, setActiveField] = useState<"title" | "description">(
     "title"
   );
@@ -210,7 +212,7 @@ export function CalendarTemplateEditor({
   };
 
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-slate-950/60">
+    <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl">
       {/* ヘッダートグルボタン */}
       <button
         type="button"

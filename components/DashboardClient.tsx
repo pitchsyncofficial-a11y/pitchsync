@@ -21,6 +21,7 @@ import {
   type MasterJapanesePlayer,
   type PlayerLeagueCode,
 } from "@/lib/master-data";
+import type { UpcomingMatchItem } from "@/app/api/football/upcoming/route";
 import type {
   FavoritePlayer,
   FavoriteTeam,
@@ -30,26 +31,33 @@ import type {
 } from "@/lib/types";
 import {
   AlertTriangle,
+  ArrowRight,
   Calendar,
   Check,
   CheckCircle2,
   Clock,
   ExternalLink,
   Globe,
+  Home,
   Loader2,
   LogOut,
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Shield,
+  Sparkles,
   Tag,
   Trash2,
   Trophy,
+  Tv,
   Users,
   X,
   XCircle,
 } from "lucide-react";
 
+type MainTab = "home" | "select" | "settings";
+type SelectSubTab = "clubs" | "players";
 type StandingLeagueCode = "SA" | "PL" | "PD" | "BL1" | "FL1";
 
 interface StandingLeagueTab {
@@ -158,6 +166,21 @@ function formatDateTimeJst(iso: string | null): string {
   }
 }
 
+function formatMatchKickoffJst(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("ja-JP", {
+      timeZone: "Asia/Tokyo",
+      month: "numeric",
+      day: "numeric",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
 function ClubCrest({
   src,
   alt,
@@ -190,9 +213,6 @@ function ClubCrest({
   );
 }
 
-/**
- * 登録済みリストに対象の順位表クラブが含まれているか判定
- */
 function isClubIdSelected(
   favoriteTeams: FavoriteTeam[],
   teamId: number,
@@ -214,9 +234,6 @@ function isClubIdSelected(
   });
 }
 
-/**
- * 登録済みリストに対象の日本人選手が含まれているか判定
- */
 function isMasterPlayerSelected(
   favoritePlayers: FavoritePlayer[],
   player: MasterJapanesePlayer
@@ -229,9 +246,6 @@ function isMasterPlayerSelected(
   );
 }
 
-/**
- * 順位に応じたCL圏・EL圏・ECL圏・降格圏バッジスタイル
- */
 function getPositionBadgeStyle(
   position: number,
   tab: StandingLeagueTab
@@ -268,6 +282,17 @@ function getPositionBadgeStyle(
 }
 
 export function DashboardClient({ initialSettings }: DashboardClientProps) {
+  const totalInitialSelected =
+    initialSettings.favoriteTeams.length +
+    initialSettings.favoritePlayers.length;
+
+  // タブ状態（未登録なら最初から選択タブ、登録済みならホームタブ）
+  const [activeTab, setActiveTab] = useState<MainTab>(
+    totalInitialSelected > 0 ? "home" : "select"
+  );
+  const [selectSubTab, setSelectSubTab] = useState<SelectSubTab>("clubs");
+
+  // ユーザー設定状態
   const [favoriteTeams, setFavoriteTeams] = useState<FavoriteTeam[]>(
     initialSettings.favoriteTeams
   );
@@ -293,10 +318,22 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     initialSettings.googleCalendarId
   );
 
-  // 自動保存ステータス
+  // 自動保存＆未同期変更フラグ
   const [saveStatus, setSaveStatus] = useState<AutoSaveStatus>("saved");
   const [saveErrorText, setSaveErrorText] = useState<string | null>(null);
+  const [hasUnsyncedChanges, setHasUnsyncedChanges] = useState<boolean>(false);
   const saveSeqRef = useRef(0);
+
+  // ホームタブ用：直近試合＆最新結果
+  const [upcomingMatches, setUpcomingMatches] = useState<UpcomingMatchItem[]>(
+    []
+  );
+  const [recentMatches, setRecentMatches] = useState<UpcomingMatchItem[]>([]);
+  const [upcomingLoadedKey, setUpcomingLoadedKey] = useState<string | null>(
+    null
+  );
+  const [upcomingError, setUpcomingError] = useState<string | null>(null);
+  const [upcomingReloadCounter, setUpcomingReloadCounter] = useState(0);
 
   // 推しクラブ順位表＆検索状態
   const [selectedLeagueTab, setSelectedLeagueTab] =
@@ -332,11 +369,61 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     STANDING_LEAGUE_TABS.find((t) => t.code === selectedLeagueTab) ??
     STANDING_LEAGUE_TABS[0];
 
-  // 選択中リーグの順位表を取得（取得済みリーグはクライアントメモリキャッシュを利用）
+  const totalSelectedCount = favoriteTeams.length + favoritePlayers.length;
+
+  // ホームタブ表示時に直近の試合予定＆結果を取得
+  const selectionSignature = useMemo(() => {
+    const tIds = favoriteTeams.map((t) => t.footballDataId ?? t.id).join(",");
+    const pIds = favoritePlayers.map((p) => p.id).join(",");
+    return `${tIds}|${pIds}|${upcomingReloadCounter}`;
+  }, [favoriteTeams, favoritePlayers, upcomingReloadCounter]);
+
   useEffect(() => {
-    if (standingsByLeague[selectedLeagueTab]) {
-      return;
-    }
+    if (activeTab !== "home") return;
+    if (totalSelectedCount === 0) return;
+    if (upcomingLoadedKey === selectionSignature) return;
+
+    let cancelled = false;
+    const fetchUpcoming = async () => {
+      try {
+        const res = await fetch("/api/football/upcoming");
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "試合情報の取得に失敗しました。");
+        }
+        if (!cancelled) {
+          setUpcomingMatches((data.upcoming ?? []) as UpcomingMatchItem[]);
+          setRecentMatches((data.recent ?? []) as UpcomingMatchItem[]);
+          setUpcomingError(null);
+          setUpcomingLoadedKey(selectionSignature);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setUpcomingError(
+            err instanceof Error
+              ? err.message
+              : "直近の試合データの読み込みに失敗しました。"
+          );
+          setUpcomingLoadedKey(selectionSignature);
+        }
+      }
+    };
+
+    void fetchUpcoming();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, totalSelectedCount, selectionSignature, upcomingLoadedKey]);
+
+  const loadingUpcoming =
+    activeTab === "home" &&
+    totalSelectedCount > 0 &&
+    upcomingLoadedKey !== selectionSignature;
+
+  // 選択中リーグの順位表を取得（取得済みリーグはメモリキャッシュ利用）
+  useEffect(() => {
+    if (activeTab !== "select") return;
+    if (standingsByLeague[selectedLeagueTab]) return;
 
     let cancelled = false;
     const fetchStandings = async () => {
@@ -374,18 +461,17 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     };
 
     void fetchStandings();
-
     return () => {
       cancelled = true;
     };
-  }, [selectedLeagueTab, standingsByLeague, standingsReloadKey]);
+  }, [activeTab, selectedLeagueTab, standingsByLeague, standingsReloadKey]);
 
   const currentStandings = standingsByLeague[selectedLeagueTab] ?? [];
   const standingsError = standingsErrorByLeague[selectedLeagueTab] ?? null;
   const loadingStandings =
     !standingsByLeague[selectedLeagueTab] && !standingsError;
 
-  // クラブ検索時の横断絞り込み候補（取得済み順位表＋内蔵マスタークラブを重複排除統合）
+  // クラブ検索時の横断絞り込み候補
   const filteredSearchClubs = useMemo(() => {
     const q = teamQuery.trim();
     if (!q) return [];
@@ -401,12 +487,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
       countryEn: string;
       position?: number;
       points?: number;
-      leagueLabel?: string;
     };
 
     const map = new Map<number, SearchClubCandidate>();
 
-    // 1. 取得済み順位表の全クラブを追加
     for (const tab of STANDING_LEAGUE_TABS) {
       const rows = standingsByLeague[tab.code];
       if (!rows) continue;
@@ -422,12 +506,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
           countryEn: tab.countryEn,
           position: row.position,
           points: row.points,
-          leagueLabel: tab.code,
         });
       }
     }
 
-    // 2. 未取得リーグの主要クラブも MASTER_CLUBS から補完
     for (const mc of MASTER_CLUBS) {
       if (!map.has(mc.footballDataId)) {
         map.set(mc.footballDataId, {
@@ -475,7 +557,6 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     );
   }, [playerQuery, selectedPlayerLeague]);
 
-  // リーグ別人数マップ
   const leagueCounts = useMemo(() => {
     const counts: Record<PlayerLeagueCode, number> = {
       PL: 0,
@@ -501,6 +582,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     const seq = ++saveSeqRef.current;
     setSaveStatus("saving");
     setSaveErrorText(null);
+    setHasUnsyncedChanges(true);
 
     try {
       const res = await fetch("/api/settings", {
@@ -583,7 +665,6 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     void persistSettings(nextTeams, favoritePlayers);
   };
 
-  // 外部API検索からのクラブ追加
   const addApiTeam = (team: TeamSearchResult) => {
     const shortName = shortenClubName(team.name);
     if (
@@ -613,14 +694,12 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     void persistSettings(nextTeams, favoritePlayers);
   };
 
-  // クラブ削除
   const removeTeam = (teamId: number) => {
     const nextTeams = favoriteTeams.filter((t) => t.id !== teamId);
     setFavoriteTeams(nextTeams);
     void persistSettings(nextTeams, favoritePlayers);
   };
 
-  // クラブ色変更
   const updateTeamColor = (teamId: number, colorId: string) => {
     const nextTeams = favoriteTeams.map((t) =>
       t.id === teamId ? { ...t, colorId } : t
@@ -629,7 +708,6 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     void persistSettings(nextTeams, favoritePlayers);
   };
 
-  // 外部APIクラブ検索（5大リーグ外クラブ用・日本語/英語対応）
   const handleApiSearchTeams = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const q = teamQuery.trim();
@@ -663,7 +741,6 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     }
   };
 
-  // 日本人選手のワンクリック追加・解除トグル（初期色は "default"）
   const toggleMasterPlayer = (player: MasterJapanesePlayer) => {
     const exists = isMasterPlayerSelected(favoritePlayers, player);
     let nextPlayers: FavoritePlayer[];
@@ -700,14 +777,12 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     void persistSettings(favoriteTeams, nextPlayers);
   };
 
-  // 選手削除
   const removePlayer = (playerId: number) => {
     const nextPlayers = favoritePlayers.filter((p) => p.id !== playerId);
     setFavoritePlayers(nextPlayers);
     void persistSettings(favoriteTeams, nextPlayers);
   };
 
-  // 選手色変更
   const updatePlayerColor = (playerId: number, colorId: string) => {
     const nextPlayers = favoritePlayers.map((p) =>
       p.id === playerId ? { ...p, colorId } : p
@@ -716,7 +791,6 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     void persistSettings(favoriteTeams, nextPlayers);
   };
 
-  // タイトルタグ表示のON/OFF切り替え（即時自動保存）
   const handleToggleTitleTags = () => {
     const next = !showTitleTags;
     setShowTitleTags(next);
@@ -729,12 +803,12 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     );
   };
 
-  // カスタム文言テンプレート変更（デバウンス自動保存）
   const scheduleTemplateSave = (nextTitle: string, nextDesc: string) => {
     if (templateDebounceRef.current) {
       clearTimeout(templateDebounceRef.current);
     }
     setSaveStatus("saving");
+    setHasUnsyncedChanges(true);
     templateDebounceRef.current = setTimeout(() => {
       void persistSettings(
         favoriteTeams,
@@ -779,7 +853,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     setSyncing(true);
     setStatusBanner({
       type: "info",
-      title: "Googleカレンダーへ同期しています...",
+      title: "Googleカレンダーへ同期中...",
       detail:
         "リーグ戦・CL・EL・各国カップ戦の確定試合を取得し、チェック解除された予定の差分削除と同期を実行しています。",
     });
@@ -804,8 +878,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
 
       const summary = data as SyncResultSummary;
       setSaveStatus("saved");
+      setHasUnsyncedChanges(false);
       setLastSyncedAt(summary.syncedAt);
       setCalendarId(summary.calendarId);
+      setUpcomingReloadCounter((c) => c + 1);
 
       const deletedCount = summary.deleted ?? 0;
       const failedText =
@@ -832,7 +908,6 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     }
   };
 
-  // Google カレンダー再連携
   const handleReconnectGoogle = async () => {
     setReconnecting(true);
     const supabase = createClient();
@@ -854,52 +929,163 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#060913] text-slate-100">
-      {/* 背景アクセント */}
-      <div className="pointer-events-none fixed inset-0 pitch-grid opacity-40" />
-      <div className="pointer-events-none fixed -top-32 right-0 h-[420px] w-[420px] rounded-full bg-emerald-500/10 blur-[130px]" />
-
-      {/* ヘッダー */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+    <div className="min-h-screen bg-transparent text-slate-100 pb-36 sm:pb-32">
+      {/* ===== 固定トップヘッダー ===== */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/80 backdrop-blur-2xl">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/20">
-              <Calendar className="h-5 w-5 stroke-[2.4]" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/20">
+              <Calendar className="h-4 w-4 stroke-[2.5]" />
             </div>
-            <div>
-              <span className="text-lg font-bold tracking-tight text-white">
+            <div className="flex items-center gap-2">
+              <span className="text-base font-bold tracking-tight text-white sm:text-lg">
                 Pitch<span className="text-emerald-400">Sync</span>
               </span>
-              <span className="ml-2 hidden rounded-md bg-white/5 px-2 py-0.5 font-mono text-[11px] text-slate-400 sm:inline-block">
-                Season {initialSettings.season}/
+              <span className="hidden rounded-md bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-400 sm:inline-block">
+                {initialSettings.season}/
                 {String(initialSettings.season + 1).slice(-2)}
               </span>
             </div>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* 自動保存ステータス */}
+            {saveStatus === "saving" && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>保存中</span>
+              </span>
+            )}
+            {saveStatus === "saved" && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300/90">
+                保存済み ✓
+              </span>
+            )}
+            {saveStatus === "error" && (
+              <span
+                title={saveErrorText ?? undefined}
+                className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-300"
+              >
+                <XCircle className="h-3 w-3" />
+                保存失敗
+              </span>
+            )}
+
             {initialSettings.email && (
-              <span className="hidden rounded-full border border-white/10 bg-slate-900/80 px-3 py-1.5 text-xs text-slate-300 md:inline-block">
+              <span className="hidden rounded-full border border-white/10 bg-slate-900/75 px-3 py-1 text-xs text-slate-300 md:inline-block">
                 {initialSettings.email}
               </span>
             )}
-            <form action="/auth/signout" method="post">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-200 cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>ログアウト</span>
-              </button>
-            </form>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {/* リフレッシュトークン未保存時の警告 */}
+      {/* ===== 画面上部の選択中バッジ（チップ）常時表示バー ===== */}
+      <div className="sticky top-14 z-20 border-b border-white/10 bg-[#060913]/72 backdrop-blur-xl">
+        <div className="mx-auto max-w-6xl px-4 py-2.5 sm:px-6">
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-[11px] font-bold text-slate-400">
+              選択中
+              <span className="ml-1 rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                {totalSelectedCount}
+              </span>
+            </span>
+
+            {totalSelectedCount === 0 ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("select")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20 cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>クラブや選手を追加する</span>
+              </button>
+            ) : (
+              <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+                {favoriteTeams.map((team) => {
+                  const isDefault = !team.colorId || team.colorId === "default";
+                  const dotHex = isDefault
+                    ? "#10b981"
+                    : getCalendarColorById(team.colorId).hex;
+                  return (
+                    <span
+                      key={`chip-team-${team.id}`}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-slate-900/85 py-1 pl-2 pr-1 text-[11px] font-semibold text-slate-100 shadow-sm"
+                    >
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: dotHex }}
+                      />
+                      <ClubCrest
+                        src={team.logo}
+                        alt={team.name}
+                        sizeClass="h-3.5 w-3.5"
+                      />
+                      <span className="max-w-[110px] truncate">
+                        {team.jaName || team.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeTeam(team.id)}
+                        aria-label={`${team.jaName || team.name}の選択を解除`}
+                        className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/10 text-slate-300 transition hover:bg-rose-500/80 hover:text-white cursor-pointer"
+                      >
+                        <X className="h-2.5 w-2.5 stroke-[2.6]" />
+                      </button>
+                    </span>
+                  );
+                })}
+
+                {favoritePlayers.map((player) => {
+                  const isDefault =
+                    !player.colorId || player.colorId === "default";
+                  const dotHex = isDefault
+                    ? "#38bdf8"
+                    : getCalendarColorById(player.colorId).hex;
+                  return (
+                    <span
+                      key={`chip-player-${player.id}`}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-500/30 bg-slate-900/85 py-1 pl-2 pr-1 text-[11px] font-semibold text-slate-100 shadow-sm"
+                    >
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: dotHex }}
+                      />
+                      <ClubCrest
+                        src={
+                          player.teamLogo ||
+                          (player.footballDataTeamId
+                            ? `https://crests.football-data.org/${player.footballDataTeamId}.png`
+                            : undefined)
+                        }
+                        alt={player.teamName}
+                        sizeClass="h-3.5 w-3.5"
+                      />
+                      <span className="max-w-[100px] truncate">
+                        {player.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removePlayer(player.id)}
+                        aria-label={`${player.name}の選択を解除`}
+                        className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white/10 text-slate-300 transition hover:bg-rose-500/80 hover:text-white cursor-pointer"
+                      >
+                        <X className="h-2.5 w-2.5 stroke-[2.6]" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ===== メインコンテンツ ===== */}
+      <main className="relative z-10 mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
+        {/* リフレッシュトークン未連携警告 */}
         {!initialSettings.hasGoogleRefreshToken && (
-          <div className="mb-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center">
+          <div className="mb-5 flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-950/55 p-4 backdrop-blur-xl sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
               <div>
@@ -907,7 +1093,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                   Googleカレンダーの自動同期トークンが未連携です
                 </p>
                 <p className="mt-0.5 text-xs text-amber-200/80">
-                  深夜の自動同期と即時カレンダー同期を有効にするため、Googleカレンダーの権限許可を行ってください。
+                  自動同期と即時カレンダー同期を有効にするため、Googleカレンダーの権限許可を行ってください。
                 </p>
               </div>
             </div>
@@ -927,935 +1113,1353 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
           </div>
         )}
 
-        {/* 上部サマリー＆メインアクションバー */}
-        <section className="mb-8 rounded-2xl border border-white/10 bg-slate-900/75 p-5 shadow-xl backdrop-blur-xl sm:p-6">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-bold tracking-tight text-white">
-                  同期ダッシュボード
-                </h1>
-
-                {/* さりげない自動保存ステータス */}
-                {saveStatus === "saving" && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-300">
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    保存中...
-                  </span>
-                )}
-                {saveStatus === "saved" && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300/90">
-                    保存済み ✓
-                  </span>
-                )}
-                {saveStatus === "error" && (
-                  <span
-                    title={saveErrorText ?? undefined}
-                    className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-300"
-                  >
-                    <XCircle className="h-3 w-3" />
-                    保存失敗
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <Shield className="h-3.5 w-3.5 text-emerald-400" />
-                  クラブ {favoriteTeams.length}件
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-3.5 w-3.5 text-sky-400" />
-                  選手 {favoritePlayers.length}名
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-slate-400" />
-                  最終同期: {formatDateTimeJst(lastSyncedAt)}
-                </span>
-                {calendarId && (
-                  <a
-                    href="https://calendar.google.com/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
-                  >
-                    <span>Googleカレンダーを開く</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
+        {/* 同期ステータス・結果バナー */}
+        {statusBanner && (
+          <div
+            className={`mb-5 flex items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 text-sm backdrop-blur-xl ${
+              statusBanner.type === "success"
+                ? "border-emerald-500/40 bg-emerald-950/65 text-emerald-100"
+                : statusBanner.type === "error"
+                ? "border-rose-500/40 bg-rose-950/65 text-rose-100"
+                : "border-sky-500/40 bg-sky-950/65 text-sky-100"
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              {statusBanner.type === "success" ? (
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+              ) : statusBanner.type === "error" ? (
+                <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+              ) : (
+                <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-sky-400" />
+              )}
+              <div className="space-y-0.5">
+                <p className="font-bold">{statusBanner.title}</p>
+                {statusBanner.detail && (
+                  <p className="text-xs opacity-90">{statusBanner.detail}</p>
                 )}
               </div>
             </div>
-
-            <div className="flex items-center">
+            {statusBanner.type !== "info" && (
               <button
                 type="button"
-                onClick={handleSyncNow}
-                disabled={syncing}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-[0_0_25px_-5px_rgba(16,185,129,0.55)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60 sm:w-auto cursor-pointer"
+                onClick={() => setStatusBanner(null)}
+                aria-label="通知を閉じる"
+                className="rounded-lg p-1 text-white/60 hover:bg-white/10 hover:text-white cursor-pointer"
               >
-                {syncing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-4 w-4" />
-                )}
-                <span>
-                  {syncing ? "カレンダーに同期中..." : "今すぐカレンダーに同期"}
-                </span>
+                <X className="h-4 w-4" />
               </button>
-            </div>
+            )}
           </div>
+        )}
 
-          {/* 自動保存エラー詳細 */}
-          {saveStatus === "error" && saveErrorText && (
-            <p className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              自動保存エラー: {saveErrorText}
-            </p>
-          )}
-
-          {/* タイトルタグ表示ON/OFFトグル */}
-          <div className="mt-5 flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 px-4 py-3.5 sm:flex-row sm:items-center">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-                <Tag className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-white">
-                  タイトルにクラブ略称・選手名タグを付ける（例: [ACM] / [中村敬斗]）
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                  表示例:{" "}
-                  {showTitleTags ? (
-                    <span className="text-emerald-300">
-                      [ACM] Milan vs Parma ／ [ACM / INT] Milan vs Inter
-                    </span>
-                  ) : (
-                    <span className="text-slate-300">
-                      Milan vs Parma ／ Milan vs Inter
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showTitleTags}
-              aria-label="タイトルにクラブ略称・選手名タグを付ける"
-              onClick={handleToggleTitleTags}
-              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-2 focus:ring-offset-slate-950 ${
-                showTitleTags ? "bg-emerald-500" : "bg-slate-700"
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform duration-200 ${
-                  showTitleTags ? "translate-x-6" : "translate-x-1"
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* カレンダー予定の文言カスタマイズセクション */}
-          <CalendarTemplateEditor
-            showTitleTags={showTitleTags}
-            titleTemplate={titleTemplate}
-            descriptionTemplate={descriptionTemplate}
-            onChangeTitle={handleChangeTitleTemplate}
-            onChangeDescription={handleChangeDescriptionTemplate}
-            onResetToDefault={handleResetTemplate}
-          />
-
-          {/* 同期ステータスバナー */}
-          {statusBanner && (
-            <div
-              className={`mt-5 rounded-xl border px-4 py-3.5 text-sm ${
-                statusBanner.type === "success"
-                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
-                  : statusBanner.type === "error"
-                  ? "border-rose-500/35 bg-rose-500/10 text-rose-100"
-                  : "border-sky-500/35 bg-sky-500/10 text-sky-100"
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                {statusBanner.type === "success" ? (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-                ) : statusBanner.type === "error" ? (
-                  <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
-                ) : (
-                  <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-sky-400" />
-                )}
-                <div className="space-y-1">
-                  <p className="font-bold">{statusBanner.title}</p>
-                  {statusBanner.detail && (
-                    <p className="text-xs opacity-90">{statusBanner.detail}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* メイン2カラム：左＝推しクラブ（5リーグ順位表） / 右＝日本人選手（欧州5大リーグ） */}
-        <div className="grid gap-8 lg:grid-cols-2">
-          {/* ===== 1. 推しクラブセクション（5大リーグ順位表） ===== */}
-          <section className="flex flex-col rounded-2xl border border-white/10 bg-slate-900/65 p-5 sm:p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                  <Trophy className="h-5 w-5" />
-                </div>
+        {/* ============================================================
+            TAB 1: ホーム（同期状況・直近試合・最新結果）
+        ============================================================ */}
+        {activeTab === "home" && (
+          <div className="space-y-6">
+            {/* 同期ステータス概要カード */}
+            <section className="rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-6">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                  <h2 className="text-lg font-bold text-white">推しクラブ</h2>
-                  <p className="text-xs text-slate-400">
-                    各リーグの最新順位表または日本語・英語検索からワンクリック追加
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+                      ホーム
+                    </h1>
+                    {hasUnsyncedChanges && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        未同期の変更あり
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                      最終同期: {formatDateTimeJst(lastSyncedAt)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-teal-400" />
+                      自動同期: 毎日 7:00・20:00 (JST)
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                {favoriteTeams.length}
-              </span>
-            </div>
 
-            {/* クラブ検索フォーム（ひらがな・カタカナ・漢字・英語対応） */}
-            <form onSubmit={handleApiSearchTeams} className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  value={teamQuery}
-                  onChange={(e) => {
-                    setTeamQuery(e.target.value);
-                    setTeamSearchError(null);
-                  }}
-                  placeholder="クラブ名で検索（例: みらん, ミラン, Milan, バルサ）"
-                  className="w-full rounded-xl border border-white/10 bg-slate-950/90 py-2.5 pl-9 pr-8 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-                {teamQuery && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {calendarId && (
+                    <a
+                      href="https://calendar.google.com/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/75 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:border-emerald-400/50 hover:bg-slate-900"
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>Googleカレンダー</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      setTeamQuery("");
-                      setApiTeamResults([]);
-                      setTeamSearchError(null);
-                    }}
-                    aria-label="検索をクリア"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                    onClick={() => setActiveTab("select")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/75 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-white/30 hover:bg-slate-900 cursor-pointer"
                   >
-                    <X className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>クラブ・選手を追加</span>
                   </button>
-                )}
+                </div>
               </div>
-              <button
-                type="submit"
-                disabled={searchingApiTeams || teamQuery.trim().length < 2}
-                title="順位表に無いクラブを外部APIから検索"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
-              >
-                {searchingApiTeams ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Globe className="h-4 w-4" />
-                )}
-                <span className="hidden sm:inline">他クラブ検索</span>
-                <span className="sm:hidden">検索</span>
-              </button>
-            </form>
 
-            {/* 5リーグタブ（検索未入力時） */}
-            {!teamQuery.trim() && (
-              <div
-                className="mt-4 flex flex-wrap gap-1.5"
-                role="tablist"
-                aria-label="リーグ順位表タブ"
-              >
-                {STANDING_LEAGUE_TABS.map((tab) => {
-                  const active = selectedLeagueTab === tab.code;
-                  return (
+              {/* ミニ統計タイル */}
+              <div className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectSubTab("clubs");
+                    setActiveTab("select");
+                  }}
+                  className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left transition hover:border-emerald-400/40 cursor-pointer"
+                >
+                  <p className="text-[11px] text-slate-400">推しクラブ</p>
+                  <p className="mt-0.5 font-mono text-xl font-bold text-emerald-300">
+                    {favoriteTeams.length}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectSubTab("players");
+                    setActiveTab("select");
+                  }}
+                  className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left transition hover:border-sky-400/40 cursor-pointer"
+                >
+                  <p className="text-[11px] text-slate-400">日本人選手</p>
+                  <p className="mt-0.5 font-mono text-xl font-bold text-sky-300">
+                    {favoritePlayers.length}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("settings")}
+                  className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left transition hover:border-teal-400/40 cursor-pointer"
+                >
+                  <p className="text-[11px] text-slate-400">文言設定</p>
+                  <p className="mt-1 text-xs font-bold text-slate-200">
+                    {titleTemplate !== DEFAULT_TITLE_TEMPLATE ||
+                    descriptionTemplate !== DEFAULT_DESCRIPTION_TEMPLATE
+                      ? "カスタム中"
+                      : "初期設定"}
+                  </p>
+                </button>
+              </div>
+            </section>
+
+            {/* 直近の試合予定 & 最新結果 */}
+            {totalSelectedCount === 0 ? (
+              <section className="rounded-2xl border border-dashed border-white/15 bg-slate-900/65 p-8 text-center backdrop-blur-xl">
+                <Trophy className="mx-auto h-10 w-10 text-emerald-400/80" />
+                <h2 className="mt-3 text-base font-bold text-white">
+                  まずは推しクラブ・日本人選手を選びましょう
+                </h2>
+                <p className="mt-1.5 text-xs text-slate-400">
+                  選んだクラブや選手のリーグ戦・CL・EL・各国カップ戦が自動でカレンダーに同期されます。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("select")}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:brightness-110 cursor-pointer"
+                >
+                  <span>クラブ・選手を選ぶ</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </section>
+            ) : (
+              <div className="grid gap-6 lg:grid-cols-12">
+                {/* 今後の直近試合 */}
+                <section className="rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-xl backdrop-blur-xl lg:col-span-7">
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-emerald-400" />
+                      <h2 className="text-base font-bold text-white">
+                        直近の試合予定
+                      </h2>
+                    </div>
                     <button
-                      key={tab.code}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setSelectedLeagueTab(tab.code)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                        active
-                          ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-sm"
-                          : "border-white/10 bg-slate-950/70 text-slate-400 hover:border-white/20 hover:text-slate-200"
-                      }`}
+                      onClick={() => setUpcomingReloadCounter((c) => c + 1)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-slate-400 transition hover:bg-white/5 hover:text-white cursor-pointer"
                     >
-                      <span>{tab.leagueName}</span>
-                      <span className="inline-flex items-center gap-1 text-[11px] opacity-90">
-                        <span>(</span>
-                        <CountryFlag code={tab.flagCode} size="xs" />
-                        <span>{tab.countryJa})</span>
-                      </span>
+                      <RefreshCw className="h-3 w-3" />
+                      更新
                     </button>
-                  );
-                })}
+                  </div>
+
+                  {loadingUpcoming ? (
+                    <div className="space-y-2.5">
+                      {Array.from({ length: 4 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="h-20 animate-pulse rounded-xl bg-slate-950/60"
+                        />
+                      ))}
+                    </div>
+                  ) : upcomingError ? (
+                    <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+                      {upcomingError}
+                    </p>
+                  ) : upcomingMatches.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 p-6 text-center text-xs text-slate-400">
+                      現在、日時が確定している今後の試合はありません。公式発表で日時が確定次第、自動同期されます。
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {upcomingMatches.map((m) => {
+                        const accentHex =
+                          !m.colorId || m.colorId === "default"
+                            ? "#10b981"
+                            : getCalendarColorById(m.colorId).hex;
+                        return (
+                          <div
+                            key={m.id}
+                            className="relative overflow-hidden rounded-xl border border-white/10 bg-slate-950/70 p-3.5 transition hover:border-white/20"
+                          >
+                            <div
+                              className="absolute inset-y-0 left-0 w-1"
+                              style={{ backgroundColor: accentHex }}
+                            />
+                            <div className="pl-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="font-mono font-semibold text-emerald-300">
+                                  {formatMatchKickoffJst(m.date)}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {m.tags.map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-200"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="mt-2 flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                  <ClubCrest
+                                    src={m.homeLogo}
+                                    alt={m.homeName}
+                                    sizeClass="h-5 w-5"
+                                  />
+                                  <span className="truncate text-sm font-bold text-white">
+                                    {m.homeName}
+                                  </span>
+                                </div>
+                                <span className="shrink-0 font-mono text-xs font-semibold text-slate-500">
+                                  vs
+                                </span>
+                                <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+                                  <span className="truncate text-right text-sm font-bold text-white">
+                                    {m.awayName}
+                                  </span>
+                                  <ClubCrest
+                                    src={m.awayLogo}
+                                    alt={m.awayName}
+                                    sizeClass="h-5 w-5"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                                <span>
+                                  {m.competition}
+                                  {m.round ? ` ${m.round}` : ""}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Tv className="h-3 w-3 text-slate-500" />
+                                  {m.broadcast}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* 直近の試合結果 */}
+                <section className="rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-xl backdrop-blur-xl lg:col-span-5">
+                  <div className="mb-4 flex items-center gap-2">
+                    <Trophy className="h-4 w-4 text-amber-400" />
+                    <h2 className="text-base font-bold text-white">
+                      直近の試合結果
+                    </h2>
+                  </div>
+
+                  {loadingUpcoming ? (
+                    <div className="space-y-2.5">
+                      {Array.from({ length: 3 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="h-16 animate-pulse rounded-xl bg-slate-950/60"
+                        />
+                      ))}
+                    </div>
+                  ) : recentMatches.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 p-6 text-center text-xs text-slate-400">
+                      直近の終了済み試合はまだありません。
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {recentMatches.map((m) => (
+                        <div
+                          key={m.id}
+                          className="rounded-xl border border-white/10 bg-slate-950/65 p-3"
+                        >
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>
+                              {m.competition}
+                              {m.round ? ` ${m.round}` : ""}
+                            </span>
+                            <span className="font-mono">
+                              {formatMatchKickoffJst(m.date)}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                              <ClubCrest
+                                src={m.homeLogo}
+                                alt={m.homeName}
+                                sizeClass="h-4 w-4"
+                              />
+                              <span className="truncate text-xs font-semibold text-slate-100">
+                                {m.homeName}
+                              </span>
+                            </div>
+                            <span className="shrink-0 rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs font-extrabold text-emerald-300">
+                              {m.homeGoals ?? "-"} - {m.awayGoals ?? "-"}
+                            </span>
+                            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+                              <span className="truncate text-right text-xs font-semibold text-slate-100">
+                                {m.awayName}
+                              </span>
+                              <ClubCrest
+                                src={m.awayLogo}
+                                alt={m.awayName}
+                                sizeClass="h-4 w-4"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </div>
             )}
 
-            {/* 検索モード or リアル順位表モード */}
-            <div className="mt-3">
-              {teamQuery.trim() ? (
-                <>
-                  <p className="mb-2 text-xs text-slate-400">
-                    クラブ絞り込み結果（{filteredSearchClubs.length}件）
+            {/* 補足フッター */}
+            <section className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-xs text-slate-400 backdrop-blur-xl">
+              <p>
+                💡 変更内容は自動で保存されます。日時が確定した試合のみが専用カレンダー「PitchSync」へ登録され、未定の日程も確定次第、結果や日程変更とあわせて毎日 7:00・20:00 に自動追加・更新されます。
+              </p>
+            </section>
+          </div>
+        )}
+
+        {/* ============================================================
+            TAB 2: クラブ・選手選択（スマホはサブタブ切替 / PCは2カラム）
+        ============================================================ */}
+        {activeTab === "select" && (
+          <div>
+            {/* スマホ用サブ切替ピル */}
+            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-slate-900/75 p-1.5 backdrop-blur-xl lg:hidden">
+              <button
+                type="button"
+                onClick={() => setSelectSubTab("clubs")}
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition cursor-pointer ${
+                  selectSubTab === "clubs"
+                    ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/50"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <Trophy className="h-4 w-4" />
+                <span>推しクラブ</span>
+                <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
+                  {favoriteTeams.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectSubTab("players")}
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition cursor-pointer ${
+                  selectSubTab === "players"
+                    ? "bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/50"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <CountryFlag code="JP" size="xs" />
+                <span>日本人選手</span>
+                <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
+                  {favoritePlayers.length}
+                </span>
+              </button>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* ===== 1. 推しクラブセクション（5大リーグ順位表） ===== */}
+              <section
+                className={`${
+                  selectSubTab === "clubs" ? "flex" : "hidden lg:flex"
+                } flex-col rounded-2xl border border-white/12 bg-slate-900/70 p-4 shadow-xl backdrop-blur-xl sm:p-6`}
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                      <Trophy className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-white sm:text-lg">
+                        推しクラブ
+                      </h2>
+                      <p className="text-[11px] text-slate-400">
+                        最新順位表または日本語・英語検索からワンクリック追加
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
+                    {favoriteTeams.length}
+                  </span>
+                </div>
+
+                {/* クラブ検索フォーム */}
+                <form onSubmit={handleApiSearchTeams} className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      value={teamQuery}
+                      onChange={(e) => {
+                        setTeamQuery(e.target.value);
+                        setTeamSearchError(null);
+                      }}
+                      placeholder="クラブ名検索（例: みらん, Milan, バルサ）"
+                      className="w-full rounded-xl border border-white/10 bg-slate-950/90 py-2.5 pl-9 pr-8 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    />
+                    {teamQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTeamQuery("");
+                          setApiTeamResults([]);
+                          setTeamSearchError(null);
+                        }}
+                        aria-label="検索をクリア"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={searchingApiTeams || teamQuery.trim().length < 2}
+                    title="順位表に無いクラブを外部APIから検索"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                  >
+                    {searchingApiTeams ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Globe className="h-4 w-4" />
+                    )}
+                    <span className="hidden sm:inline">他クラブ検索</span>
+                  </button>
+                </form>
+
+                {/* 5リーグタブ（SVG国旗統一） */}
+                {!teamQuery.trim() && (
+                  <div
+                    className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap"
+                    role="tablist"
+                    aria-label="リーグ順位表タブ"
+                  >
+                    {STANDING_LEAGUE_TABS.map((tab) => {
+                      const active = selectedLeagueTab === tab.code;
+                      return (
+                        <button
+                          key={tab.code}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setSelectedLeagueTab(tab.code)}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-sm"
+                              : "border-white/10 bg-slate-950/75 text-slate-400 hover:border-white/20 hover:text-slate-200"
+                          }`}
+                        >
+                          <CountryFlag code={tab.flagCode} size="xs" />
+                          <span>{tab.leagueName}</span>
+                          <span className="text-[10px] opacity-75">
+                            ({tab.countryJa})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 検索結果 or リアル順位表 */}
+                <div className="mt-3">
+                  {teamQuery.trim() ? (
+                    <>
+                      <p className="mb-2 text-xs text-slate-400">
+                        クラブ絞り込み結果（{filteredSearchClubs.length}件）
+                      </p>
+                      {filteredSearchClubs.length > 0 ? (
+                        <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+                          {filteredSearchClubs.map((club) => {
+                            const selected = isClubIdSelected(
+                              favoriteTeams,
+                              club.teamId,
+                              club.shortName,
+                              club.teamName
+                            );
+                            return (
+                              <button
+                                key={club.teamId}
+                                type="button"
+                                onClick={() => toggleClubFromCandidate(club)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                                  selected
+                                    ? "border-emerald-500/60 bg-emerald-500/15 text-white"
+                                    : "border-white/10 bg-slate-950/75 text-slate-200 hover:border-emerald-400/40 hover:bg-slate-800/80"
+                                }`}
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <ClubCrest
+                                    src={club.crest}
+                                    alt={club.shortName}
+                                    sizeClass="h-5 w-5"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="truncate text-xs font-bold">
+                                        {club.shortName}
+                                      </span>
+                                      <span className="shrink-0 rounded bg-white/10 px-1 py-0.2 font-mono text-[10px] text-emerald-300">
+                                        {club.shortCode}
+                                      </span>
+                                    </div>
+                                    {club.jaName && (
+                                      <p className="truncate text-[10px] text-slate-400">
+                                        {club.jaName}
+                                        {club.position != null
+                                          ? ` • ${club.position}位 (${club.points}Pts)`
+                                          : ""}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                {selected ? (
+                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
+                                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-white/15 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-300">
+                                    <Plus className="h-3 w-3" />
+                                    追加
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 px-4 py-3 text-xs text-slate-400">
+                          一致するクラブが見つかりませんでした。右の検索ボタンで外部データベースから検索できます。
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/75">
+                      <div className="grid grid-cols-[2.2rem_1fr_2.2rem_2.6rem_3.4rem] items-center gap-1.5 border-b border-white/10 bg-slate-900/90 px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:grid-cols-[2.5rem_1fr_2.8rem_3.2rem_4.4rem] sm:px-3">
+                        <span className="text-center">#</span>
+                        <span>クラブ</span>
+                        <span className="text-right">試</span>
+                        <span className="text-right">勝点</span>
+                        <span className="text-right">選択</span>
+                      </div>
+
+                      {loadingStandings && currentStandings.length === 0 ? (
+                        <div className="space-y-1.5 p-2.5">
+                          {Array.from({ length: 8 }).map((_, idx) => (
+                            <div
+                              key={idx}
+                              className="h-9 animate-pulse rounded-lg bg-slate-900/80"
+                            />
+                          ))}
+                        </div>
+                      ) : standingsError && currentStandings.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-rose-300">
+                          <p>{standingsError}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStandingsErrorByLeague((prev) => {
+                                const copy = { ...prev };
+                                delete copy[selectedLeagueTab];
+                                return copy;
+                              });
+                              setStandingsByLeague((prev) => {
+                                const copy = { ...prev };
+                                delete copy[selectedLeagueTab];
+                                return copy;
+                              });
+                              setStandingsReloadKey((k) => k + 1);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            再読み込み
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="max-h-[400px] divide-y divide-white/5 overflow-y-auto">
+                          {currentStandings.map((row) => {
+                            const selected = isClubIdSelected(
+                              favoriteTeams,
+                              row.teamId,
+                              row.shortName,
+                              row.teamName
+                            );
+                            const badge = getPositionBadgeStyle(
+                              row.position,
+                              activeStandingTab
+                            );
+                            return (
+                              <div
+                                key={row.teamId}
+                                onClick={() =>
+                                  toggleClubFromCandidate({
+                                    teamId: row.teamId,
+                                    shortName: row.shortName,
+                                    teamName: row.teamName,
+                                    jaName: row.jaName,
+                                    shortCode: row.shortCode,
+                                    crest: row.crest,
+                                    countryEn: activeStandingTab.countryEn,
+                                  })
+                                }
+                                className={`grid grid-cols-[2.2rem_1fr_2.2rem_2.6rem_3.4rem] items-center gap-1.5 px-2.5 py-2 text-xs transition sm:grid-cols-[2.5rem_1fr_2.8rem_3.2rem_4.4rem] sm:px-3 cursor-pointer ${
+                                  selected
+                                    ? "bg-emerald-500/12 hover:bg-emerald-500/18"
+                                    : "hover:bg-white/[0.04]"
+                                }`}
+                              >
+                                <div className="flex justify-center">
+                                  <span
+                                    title={badge.title}
+                                    className={`inline-flex h-6 w-6 items-center justify-center rounded-md font-mono text-[11px] font-bold ${badge.className}`}
+                                  >
+                                    {row.position}
+                                  </span>
+                                </div>
+
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <ClubCrest
+                                    src={row.crest}
+                                    alt={row.shortName}
+                                    sizeClass="h-5 w-5"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="truncate font-semibold text-white">
+                                        {row.shortName}
+                                      </span>
+                                      <span className="hidden shrink-0 rounded bg-white/10 px-1 py-0.2 font-mono text-[9px] text-slate-300 sm:inline-block">
+                                        {row.shortCode}
+                                      </span>
+                                    </div>
+                                    {row.jaName && (
+                                      <p className="truncate text-[10px] leading-tight text-slate-400">
+                                        {row.jaName}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <span className="text-right font-mono text-[11px] text-slate-400">
+                                  {row.playedGames}
+                                </span>
+
+                                <span className="text-right font-mono text-xs font-bold text-white">
+                                  {row.points}
+                                </span>
+
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    aria-label={
+                                      selected
+                                        ? `${row.shortName}を解除`
+                                        : `${row.shortName}を追加`
+                                    }
+                                    className={`inline-flex items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                                      selected
+                                        ? "bg-emerald-500 text-slate-950"
+                                        : "border border-white/15 bg-slate-900 text-slate-300 hover:border-emerald-400/60 hover:text-white"
+                                    }`}
+                                  >
+                                    {selected ? (
+                                      <>
+                                        <Check className="h-3 w-3 stroke-[3]" />
+                                        <span className="hidden sm:inline">
+                                          済
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="h-3 w-3" />
+                                        <span className="hidden sm:inline">
+                                          追加
+                                        </span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/10 bg-slate-900/70 px-3 py-2 text-[10px] text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                          CL圏
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-full bg-amber-400" />
+                          EL圏
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-full bg-sky-400" />
+                          ECL圏
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-2 rounded-full bg-rose-400" />
+                          降格圏
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {teamSearchError && (
+                  <p className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                    {teamSearchError}
                   </p>
-                  {filteredSearchClubs.length > 0 ? (
-                    <div className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                      {filteredSearchClubs.map((club) => {
-                        const selected = isClubIdSelected(
-                          favoriteTeams,
-                          club.teamId,
-                          club.shortName,
-                          club.teamName
+                )}
+
+                {apiTeamResults.length > 0 && (
+                  <div className="mt-4 rounded-xl border border-emerald-500/25 bg-slate-950/85 p-3">
+                    <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+                      <span>外部検索結果 ({apiTeamResults.length}件)</span>
+                      <button
+                        type="button"
+                        onClick={() => setApiTeamResults([])}
+                        className="text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        閉じる
+                      </button>
+                    </div>
+                    <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                      {apiTeamResults.map((team) => {
+                        const shortName = shortenClubName(team.name);
+                        const added = favoriteTeams.some(
+                          (t) =>
+                            t.id === team.id ||
+                            t.name.toLowerCase() === team.name.toLowerCase() ||
+                            t.name.toLowerCase() === shortName.toLowerCase()
                         );
                         return (
-                          <button
-                            key={club.teamId}
-                            type="button"
-                            onClick={() => toggleClubFromCandidate(club)}
-                            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-                              selected
-                                ? "border-emerald-500/60 bg-emerald-500/15 text-white"
-                                : "border-white/10 bg-slate-950/75 text-slate-200 hover:border-emerald-400/40 hover:bg-slate-800/80"
-                            }`}
+                          <div
+                            key={team.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-white/5 bg-slate-900/70 px-3 py-2"
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
                               <ClubCrest
-                                src={club.crest}
-                                alt={club.shortName}
+                                src={team.logo}
+                                alt={team.name}
+                                sizeClass="h-6 w-6"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-white">
+                                  {team.name}
+                                </p>
+                                <p className="truncate text-[11px] text-slate-400">
+                                  {team.country}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={added}
+                              onClick={() => addApiTeam(team)}
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                                added
+                                  ? "bg-emerald-500/15 text-emerald-300 cursor-default"
+                                  : "bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                              }`}
+                            >
+                              {added ? (
+                                <>
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  追加済
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="h-3.5 w-3.5" />
+                                  追加
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 登録済みクラブ一覧（カラーカスタマイズ） */}
+                {favoriteTeams.length > 0 && (
+                  <div className="mt-5 border-t border-white/10 pt-4">
+                    <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                      登録中のクラブ・カラー設定 ({favoriteTeams.length})
+                    </h3>
+                    <div className="space-y-2.5">
+                      {favoriteTeams.map((team) => {
+                        const isDefaultColor =
+                          !team.colorId || team.colorId === "default";
+                        const accentHex = isDefaultColor
+                          ? "#10b981"
+                          : getCalendarColorById(team.colorId).hex;
+                        return (
+                          <div
+                            key={team.id}
+                            className="relative overflow-hidden rounded-xl border border-white/10 bg-slate-950/75 p-3.5"
+                          >
+                            <div
+                              className="absolute inset-y-0 left-0 w-1.5"
+                              style={{ backgroundColor: accentHex }}
+                            />
+                            <div className="pl-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <ClubCrest
+                                    src={team.logo}
+                                    alt={team.name}
+                                    sizeClass="h-6 w-6"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <p className="truncate text-sm font-bold text-white">
+                                        {team.jaName || team.name}
+                                      </p>
+                                      <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+                                        {getClubShortCode(
+                                          team.name,
+                                          team.shortCode,
+                                          team.footballDataId
+                                        )}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => removeTeam(team.id)}
+                                  title="クラブを削除"
+                                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                              <div className="mt-2.5 border-t border-white/5 pt-2.5">
+                                <ColorPalettePicker
+                                  value={team.colorId || "default"}
+                                  onChange={(cid) =>
+                                    updateTeamColor(team.id, cid)
+                                  }
+                                  compact
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* ===== 2. 日本人選手（欧州5大リーグ 2026-27）セクション ===== */}
+              <section
+                className={`${
+                  selectSubTab === "players" ? "flex" : "hidden lg:flex"
+                } flex-col rounded-2xl border border-white/12 bg-slate-900/70 p-4 shadow-xl backdrop-blur-xl sm:p-6`}
+              >
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+                      <Users className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-bold text-white sm:text-lg">
+                        <span>日本人選手（欧州5大リーグ）</span>
+                        <CountryFlag code="JP" size="sm" />
+                      </h2>
+                      <p className="text-[11px] text-slate-400">
+                        2026-27シーズン所属クラブの試合を自動同期
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-sky-500/15 px-2.5 py-1 font-mono text-xs font-bold text-sky-300">
+                    {favoritePlayers.length}
+                  </span>
+                </div>
+
+                {/* 選手検索窓 */}
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={playerQuery}
+                    onChange={(e) => setPlayerQuery(e.target.value)}
+                    placeholder="選手名・所属クラブで検索（例: 三笘, みとま, Kubo）"
+                    className="w-full rounded-xl border border-white/10 bg-slate-950/90 py-2.5 pl-9 pr-8 text-sm text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  />
+                  {playerQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setPlayerQuery("")}
+                      aria-label="選手検索をクリア"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* リーグ別タブ（SVG国旗統一） */}
+                {!playerQuery.trim() && (
+                  <div
+                    className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap"
+                    role="tablist"
+                    aria-label="欧州5大リーグ別日本人選手タブ"
+                  >
+                    {PLAYER_LEAGUE_TABS.map((tab) => {
+                      const active = selectedPlayerLeague === tab.code;
+                      return (
+                        <button
+                          key={tab.code}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setSelectedPlayerLeague(tab.code)}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? "border-sky-400/60 bg-sky-500/20 text-sky-200 shadow-sm"
+                              : "border-white/10 bg-slate-950/75 text-slate-400 hover:border-white/20 hover:text-slate-200"
+                          }`}
+                        >
+                          <CountryFlag code={tab.flagCode} size="sm" />
+                          <span>{tab.label}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                              active
+                                ? "bg-sky-400/25 text-sky-100"
+                                : "bg-white/5 text-slate-500"
+                            }`}
+                          >
+                            {leagueCounts[tab.code]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 選手一覧グリッド */}
+                <div className="mt-3">
+                  {playerQuery.trim() && (
+                    <p className="mb-2 text-xs text-slate-400">
+                      絞り込み結果（{filteredPlayers.length}名）
+                    </p>
+                  )}
+
+                  {filteredPlayers.length > 0 ? (
+                    <div className="grid max-h-[400px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                      {filteredPlayers.map((player) => {
+                        const selected = isMasterPlayerSelected(
+                          favoritePlayers,
+                          player
+                        );
+                        return (
+                          <button
+                            key={player.id}
+                            type="button"
+                            onClick={() => toggleMasterPlayer(player)}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                              selected
+                                ? "border-sky-500/60 bg-sky-500/15 text-white"
+                                : "border-white/10 bg-slate-950/75 text-slate-200 hover:border-sky-400/40 hover:bg-slate-800/80"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <ClubCrest
+                                src={`https://crests.football-data.org/${player.footballDataTeamId}.png`}
+                                alt={player.teamName}
                                 sizeClass="h-5 w-5"
                               />
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-xs font-bold">
-                                    {club.shortName}
+                                <p className="truncate text-xs font-bold leading-tight">
+                                  {player.name}
+                                </p>
+                                <p className="flex items-center gap-1 truncate text-[10px] text-slate-400">
+                                  <span className="truncate">
+                                    {player.teamName}
                                   </span>
-                                  <span className="shrink-0 rounded bg-white/10 px-1 py-0.2 font-mono text-[10px] text-emerald-300">
-                                    {club.shortCode}
-                                  </span>
-                                </div>
-                                {club.jaName && (
-                                  <p className="truncate text-[10px] text-slate-400">
-                                    {club.jaName}
-                                    {club.position != null
-                                      ? ` • ${club.position}位 (${club.points}Pts)`
-                                      : ""}
-                                  </p>
-                                )}
+                                  {playerQuery.trim() &&
+                                    (() => {
+                                      const meta = getPlayerLeagueMeta(
+                                        player.league
+                                      );
+                                      if (!meta) return null;
+                                      return (
+                                        <span className="inline-flex shrink-0 items-center gap-1">
+                                          <span>•</span>
+                                          <CountryFlag
+                                            code={meta.flagCode}
+                                            size="xs"
+                                          />
+                                          <span>{meta.label}</span>
+                                        </span>
+                                      );
+                                    })()}
+                                </p>
                               </div>
                             </div>
                             {selected ? (
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
-                                <Check className="h-3.5 w-3.5 stroke-[3]" />
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-400 text-slate-950">
+                                <Check className="h-3 w-3 stroke-[3]" />
                               </span>
                             ) : (
-                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-white/15 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-300">
-                                <Plus className="h-3 w-3" />
-                                追加
-                              </span>
+                              <Plus className="h-4 w-4 shrink-0 text-slate-500" />
                             )}
                           </button>
                         );
                       })}
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 px-4 py-3 text-xs text-slate-400">
-                      一致するクラブが見つかりませんでした。右の「他クラブ検索」ボタンで外部データベースから検索できます。
+                    <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 px-4 py-4 text-center text-xs text-slate-400">
+                      該当する欧州5大リーグ所属の日本人選手が見つかりませんでした。
                     </div>
                   )}
-                </>
-              ) : (
-                /* 現在のリアル順位表 */
-                <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/75">
-                  {/* テーブルヘッダー */}
-                  <div className="grid grid-cols-[2.2rem_1fr_2.4rem_2.8rem_3.8rem] items-center gap-1.5 border-b border-white/10 bg-slate-900/90 px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:grid-cols-[2.5rem_1fr_2.8rem_3.2rem_4.4rem] sm:px-3">
-                    <span className="text-center">#</span>
-                    <span>クラブ</span>
-                    <span className="text-right">試</span>
-                    <span className="text-right">勝点</span>
-                    <span className="text-right">選択</span>
-                  </div>
+                </div>
 
-                  {loadingStandings && currentStandings.length === 0 ? (
-                    <div className="space-y-1.5 p-2.5">
-                      {Array.from({ length: 8 }).map((_, idx) => (
-                        <div
-                          key={idx}
-                          className="h-9 animate-pulse rounded-lg bg-slate-900/80"
-                        />
-                      ))}
-                    </div>
-                  ) : standingsError && currentStandings.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-rose-300">
-                      <p>{standingsError}</p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStandingsErrorByLeague((prev) => {
-                            const copy = { ...prev };
-                            delete copy[selectedLeagueTab];
-                            return copy;
-                          });
-                          setStandingsByLeague((prev) => {
-                            const copy = { ...prev };
-                            delete copy[selectedLeagueTab];
-                            return copy;
-                          });
-                          setStandingsReloadKey((k) => k + 1);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        再読み込み
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="max-h-[420px] divide-y divide-white/5 overflow-y-auto">
-                      {currentStandings.map((row) => {
-                        const selected = isClubIdSelected(
-                          favoriteTeams,
-                          row.teamId,
-                          row.shortName,
-                          row.teamName
-                        );
-                        const badge = getPositionBadgeStyle(
-                          row.position,
-                          activeStandingTab
-                        );
+                {/* 登録済み選手一覧（カラーカスタマイズ） */}
+                {favoritePlayers.length > 0 && (
+                  <div className="mt-5 border-t border-white/10 pt-4">
+                    <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                      登録中の選手・カラー設定 ({favoritePlayers.length})
+                    </h3>
+                    <div className="space-y-2.5">
+                      {favoritePlayers.map((player) => {
+                        const isDefaultColor =
+                          !player.colorId || player.colorId === "default";
+                        const accentHex = isDefaultColor
+                          ? "#38bdf8"
+                          : getCalendarColorById(player.colorId).hex;
                         return (
                           <div
-                            key={row.teamId}
-                            onClick={() =>
-                              toggleClubFromCandidate({
-                                teamId: row.teamId,
-                                shortName: row.shortName,
-                                teamName: row.teamName,
-                                jaName: row.jaName,
-                                shortCode: row.shortCode,
-                                crest: row.crest,
-                                countryEn: activeStandingTab.countryEn,
-                              })
-                            }
-                            className={`grid grid-cols-[2.2rem_1fr_2.4rem_2.8rem_3.8rem] items-center gap-1.5 px-2.5 py-2 text-xs transition sm:grid-cols-[2.5rem_1fr_2.8rem_3.2rem_4.4rem] sm:px-3 cursor-pointer ${
-                              selected
-                                ? "bg-emerald-500/12 hover:bg-emerald-500/18"
-                                : "hover:bg-white/[0.04]"
-                            }`}
+                            key={player.id}
+                            className="relative overflow-hidden rounded-xl border border-white/10 bg-slate-950/75 p-3.5"
                           >
-                            {/* 順位バッジ */}
-                            <div className="flex justify-center">
-                              <span
-                                title={badge.title}
-                                className={`inline-flex h-6 w-6 items-center justify-center rounded-md font-mono text-[11px] font-bold ${badge.className}`}
-                              >
-                                {row.position}
-                              </span>
-                            </div>
-
-                            {/* エンブレム＋クラブ名 */}
-                            <div className="flex min-w-0 items-center gap-2">
-                              <ClubCrest
-                                src={row.crest}
-                                alt={row.shortName}
-                                sizeClass="h-5 w-5"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="truncate font-semibold text-white">
-                                    {row.shortName}
-                                  </span>
-                                  <span className="hidden shrink-0 rounded bg-white/10 px-1 py-0.2 font-mono text-[9px] text-slate-300 sm:inline-block">
-                                    {row.shortCode}
-                                  </span>
+                            <div
+                              className="absolute inset-y-0 left-0 w-1.5"
+                              style={{ backgroundColor: accentHex }}
+                            />
+                            <div className="pl-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <ClubCrest
+                                    src={
+                                      player.teamLogo ||
+                                      (player.footballDataTeamId
+                                        ? `https://crests.football-data.org/${player.footballDataTeamId}.png`
+                                        : undefined)
+                                    }
+                                    alt={player.teamName}
+                                    sizeClass="h-6 w-6"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-bold text-white">
+                                      {player.name}
+                                    </p>
+                                    <p className="truncate text-[11px] text-sky-300">
+                                      {player.teamName}
+                                    </p>
+                                  </div>
                                 </div>
-                                {row.jaName && (
-                                  <p className="truncate text-[10px] leading-tight text-slate-400">
-                                    {row.jaName}
-                                  </p>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => removePlayer(player.id)}
+                                  title="選手を削除"
+                                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
                               </div>
-                            </div>
-
-                            {/* 試合数 */}
-                            <span className="text-right font-mono text-[11px] text-slate-400">
-                              {row.playedGames}
-                            </span>
-
-                            {/* 勝点 */}
-                            <span className="text-right font-mono text-xs font-bold text-white">
-                              {row.points}
-                            </span>
-
-                            {/* 追加済み / 追加ボタン */}
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                aria-label={
-                                  selected
-                                    ? `${row.shortName}を解除`
-                                    : `${row.shortName}を追加`
-                                }
-                                className={`inline-flex items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                                  selected
-                                    ? "bg-emerald-500 text-slate-950"
-                                    : "border border-white/15 bg-slate-900 text-slate-300 hover:border-emerald-400/60 hover:text-white"
-                                }`}
-                              >
-                                {selected ? (
-                                  <>
-                                    <Check className="h-3 w-3 stroke-[3]" />
-                                    <span className="hidden sm:inline">済</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Plus className="h-3 w-3" />
-                                    <span className="hidden sm:inline">
-                                      追加
-                                    </span>
-                                  </>
-                                )}
-                              </button>
+                              <div className="mt-2.5 border-t border-white/5 pt-2.5">
+                                <ColorPalettePicker
+                                  value={player.colorId || "default"}
+                                  onChange={(cid) =>
+                                    updatePlayerColor(player.id, cid)
+                                  }
+                                  compact
+                                />
+                              </div>
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                  )}
-
-                  {/* 順位圏の凡例 */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/10 bg-slate-900/70 px-3 py-2 text-[10px] text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                      CL圏
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-amber-400" />
-                      EL圏
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-sky-400" />
-                      ECL圏
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-rose-400" />
-                      降格圏
-                    </span>
                   </div>
-                </div>
-              )}
+                )}
+              </section>
             </div>
+          </div>
+        )}
 
-            {/* 外部APIクラブ検索エラー */}
-            {teamSearchError && (
-              <p className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                {teamSearchError}
-              </p>
-            )}
-
-            {/* 外部APIクラブ検索結果 */}
-            {apiTeamResults.length > 0 && (
-              <div className="mt-4 rounded-xl border border-emerald-500/25 bg-slate-950/85 p-3">
-                <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
-                  <span>外部検索結果 ({apiTeamResults.length}件)</span>
-                  <button
-                    type="button"
-                    onClick={() => setApiTeamResults([])}
-                    className="text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    閉じる
-                  </button>
-                </div>
-                <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
-                  {apiTeamResults.map((team) => {
-                    const shortName = shortenClubName(team.name);
-                    const added = favoriteTeams.some(
-                      (t) =>
-                        t.id === team.id ||
-                        t.name.toLowerCase() === team.name.toLowerCase() ||
-                        t.name.toLowerCase() === shortName.toLowerCase()
-                    );
-                    return (
-                      <div
-                        key={team.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-white/5 bg-slate-900/70 px-3 py-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <ClubCrest
-                            src={team.logo}
-                            alt={team.name}
-                            sizeClass="h-6 w-6"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-white">
-                              {team.name}
-                            </p>
-                            <p className="truncate text-[11px] text-slate-400">
-                              {team.country}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={added}
-                          onClick={() => addApiTeam(team)}
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                            added
-                              ? "bg-emerald-500/15 text-emerald-300 cursor-default"
-                              : "bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                          }`}
-                        >
-                          {added ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              追加済
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="h-3.5 w-3.5" />
-                              追加
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 登録済みクラブ一覧 */}
-            <div className="mt-6 flex-1">
-              <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-                登録中のクラブ ({favoriteTeams.length})
-              </h3>
-
-              {favoriteTeams.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/15 bg-slate-950/40 p-6 text-center text-xs text-slate-400">
-                  まだクラブが登録されていません。上の順位表や検索窓から追加してください。
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {favoriteTeams.map((team) => {
-                    const isDefaultColor =
-                      !team.colorId || team.colorId === "default";
-                    const accentHex = isDefaultColor
-                      ? "#10b981"
-                      : getCalendarColorById(team.colorId).hex;
-                    return (
-                      <div
-                        key={team.id}
-                        className="relative overflow-hidden rounded-xl border border-white/10 bg-slate-950/75 p-4 transition hover:border-white/20"
-                      >
-                        <div
-                          className="absolute inset-y-0 left-0 w-1.5"
-                          style={{ backgroundColor: accentHex }}
-                        />
-                        <div className="pl-2">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 p-1">
-                                <ClubCrest
-                                  src={team.logo}
-                                  alt={team.name}
-                                  sizeClass="h-7 w-7"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <p className="truncate text-sm font-bold text-white">
-                                    {team.jaName || team.name}
-                                  </p>
-                                  <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                                    {getClubShortCode(
-                                      team.name,
-                                      team.shortCode,
-                                      team.footballDataId
-                                    )}
-                                  </span>
-                                </div>
-                                <p className="truncate text-[11px] text-slate-400">
-                                  {team.name}
-                                  {team.country ? ` • ${team.country}` : ""}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => removeTeam(team.id)}
-                              title="クラブを削除"
-                              className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-
-                          <div className="mt-3 border-t border-white/5 pt-3">
-                            <ColorPalettePicker
-                              value={team.colorId || "default"}
-                              onChange={(cid) => updateTeamColor(team.id, cid)}
-                              compact
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* ===== 2. 日本人選手（欧州5大リーグ 2026-27）セクション ===== */}
-          <section className="flex flex-col rounded-2xl border border-white/10 bg-slate-900/65 p-5 sm:p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-                  <Users className="h-5 w-5" />
+        {/* ============================================================
+            TAB 3: 設定（文言カスタム・タグ表示・アカウント）
+        ============================================================ */}
+        {activeTab === "settings" && (
+          <div className="space-y-5">
+            {/* タイトルタグ表示ON/OFFトグル */}
+            <section className="flex flex-col justify-between gap-3 rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-xl backdrop-blur-xl sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <Tag className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="flex items-center gap-2 text-lg font-bold text-white">
-                    <span>日本人選手（欧州5大リーグ）</span>
-                    <CountryFlag code="JP" size="sm" />
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    2026-27シーズン所属クラブの試合を自動同期
+                  <p className="text-sm font-bold text-white">
+                    タイトルにクラブ略称・選手名タグを付ける（例: [ACM] / [中村敬斗]）
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                    表示例:{" "}
+                    {showTitleTags ? (
+                      <span className="text-emerald-300">
+                        [ACM] Milan vs Parma ／ [ACM / INT] Milan vs Inter
+                      </span>
+                    ) : (
+                      <span className="text-slate-300">
+                        Milan vs Parma ／ Milan vs Inter
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-sky-500/15 px-2.5 py-1 font-mono text-xs font-bold text-sky-300">
-                {favoritePlayers.length}
-              </span>
-            </div>
 
-            {/* 選手絞り込み検索（漢字・ひらがな・カタカナ・英語・クラブ名対応） */}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                value={playerQuery}
-                onChange={(e) => setPlayerQuery(e.target.value)}
-                placeholder="選手名・所属クラブで検索（例: 三笘, みとま, Kubo, ブライトン）"
-                className="w-full rounded-xl border border-white/10 bg-slate-950/90 py-2.5 pl-9 pr-8 text-sm text-white placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-              />
-              {playerQuery && (
-                <button
-                  type="button"
-                  onClick={() => setPlayerQuery("")}
-                  aria-label="選手検索をクリア"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-
-            {/* リーグ別タブ（検索未入力時） */}
-            {!playerQuery.trim() && (
-              <div
-                className="mt-4 flex flex-wrap gap-1.5"
-                role="tablist"
-                aria-label="欧州5大リーグ別日本人選手タブ"
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showTitleTags}
+                aria-label="タイトルにクラブ略称・選手名タグを付ける"
+                onClick={handleToggleTitleTags}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                  showTitleTags ? "bg-emerald-500" : "bg-slate-700"
+                }`}
               >
-                {PLAYER_LEAGUE_TABS.map((tab) => {
-                  const active = selectedPlayerLeague === tab.code;
-                  return (
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform duration-200 ${
+                    showTitleTags ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </section>
+
+            {/* カレンダー予定の文言カスタマイズ（設定タブでは初期展開） */}
+            <CalendarTemplateEditor
+              showTitleTags={showTitleTags}
+              titleTemplate={titleTemplate}
+              descriptionTemplate={descriptionTemplate}
+              onChangeTitle={handleChangeTitleTemplate}
+              onChangeDescription={handleChangeDescriptionTemplate}
+              onResetToDefault={handleResetTemplate}
+              defaultOpen
+            />
+
+            {/* 自動同期スケジュール＆アカウント設定 */}
+            <section className="rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-xl backdrop-blur-xl">
+              <h2 className="text-base font-bold text-white">
+                自動同期・アカウント設定
+              </h2>
+              <div className="mt-4 space-y-3 text-xs">
+                <div className="flex flex-col justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 p-3.5 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="font-semibold text-slate-200">
+                      1日2回の自動同期スケジュール
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      毎朝 7:00（深夜試合のスコア確定後）と毎晩 20:00（当日の試合開始前）に自動同期が実行されます。
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-300">
+                    07:00 / 20:00 JST
+                  </span>
+                </div>
+
+                <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 p-3.5 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="font-semibold text-slate-200">
+                      Googleアカウント連携
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      {initialSettings.email ?? "ログイン済み"}
+                      {initialSettings.hasGoogleRefreshToken
+                        ? " • 自動同期トークン連携済み"
+                        : " • トークン未連携"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
-                      key={tab.code}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setSelectedPlayerLeague(tab.code)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                        active
-                          ? "border-sky-400/60 bg-sky-500/20 text-sky-200 shadow-sm"
-                          : "border-white/10 bg-slate-950/70 text-slate-400 hover:border-white/20 hover:text-slate-200"
-                      }`}
+                      onClick={handleReconnectGoogle}
+                      disabled={reconnecting}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/50 hover:text-white cursor-pointer"
                     >
-                      <CountryFlag code={tab.flagCode} size="sm" />
-                      <span>{tab.label}</span>
-                      <span
-                        className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
-                          active
-                            ? "bg-sky-400/25 text-sky-100"
-                            : "bg-white/5 text-slate-500"
-                        }`}
-                      >
-                        {leagueCounts[tab.code]}
-                      </span>
+                      {reconnecting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>Google再連携</span>
                     </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* 選手一覧グリッド */}
-            <div className="mt-3">
-              {playerQuery.trim() && (
-                <p className="mb-2 text-xs text-slate-400">
-                  絞り込み結果（{filteredPlayers.length}名）
-                </p>
-              )}
-
-              {filteredPlayers.length > 0 ? (
-                <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                  {filteredPlayers.map((player) => {
-                    const selected = isMasterPlayerSelected(
-                      favoritePlayers,
-                      player
-                    );
-                    return (
+                    <form action="/auth/signout" method="post">
                       <button
-                        key={player.id}
-                        type="button"
-                        onClick={() => toggleMasterPlayer(player)}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-                          selected
-                            ? "border-sky-500/60 bg-sky-500/15 text-white"
-                            : "border-white/10 bg-slate-950/75 text-slate-200 hover:border-sky-400/40 hover:bg-slate-800/80"
-                        }`}
+                        type="submit"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 cursor-pointer"
                       >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <ClubCrest
-                            src={`https://crests.football-data.org/${player.footballDataTeamId}.png`}
-                            alt={player.teamName}
-                            sizeClass="h-5 w-5"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold leading-tight">
-                              {player.name}
-                            </p>
-                            <p className="flex items-center gap-1 truncate text-[10px] text-slate-400">
-                              <span className="truncate">{player.teamName}</span>
-                              {playerQuery.trim() && (() => {
-                                const meta = getPlayerLeagueMeta(player.league);
-                                if (!meta) return null;
-                                return (
-                                  <span className="inline-flex shrink-0 items-center gap-1">
-                                    <span>•</span>
-                                    <CountryFlag code={meta.flagCode} size="xs" />
-                                    <span>{meta.label}</span>
-                                  </span>
-                                );
-                              })()}
-                            </p>
-                          </div>
-                        </div>
-                        {selected ? (
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-400 text-slate-950">
-                            <Check className="h-3 w-3 stroke-[3]" />
-                          </span>
-                        ) : (
-                          <Plus className="h-4 w-4 shrink-0 text-slate-500" />
-                        )}
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>ログアウト</span>
                       </button>
-                    );
-                  })}
+                    </form>
+                  </div>
                 </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-white/10 bg-slate-950/40 px-4 py-4 text-center text-xs text-slate-400">
-                  該当する欧州5大リーグ所属の日本人選手が見つかりませんでした。
-                </div>
-              )}
-            </div>
-
-            {/* 登録済み選手一覧 */}
-            <div className="mt-6 flex-1">
-              <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-                登録中の選手 ({favoritePlayers.length})
-              </h3>
-
-              {favoritePlayers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/15 bg-slate-950/40 p-6 text-center text-xs text-slate-400">
-                  まだ選手が登録されていません。上のリーグ別タブや検索窓から推しの日本人選手を追加してください。
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {favoritePlayers.map((player) => {
-                    const isDefaultColor =
-                      !player.colorId || player.colorId === "default";
-                    const accentHex = isDefaultColor
-                      ? "#38bdf8"
-                      : getCalendarColorById(player.colorId).hex;
-                    return (
-                      <div
-                        key={player.id}
-                        className="relative overflow-hidden rounded-xl border border-white/10 bg-slate-950/75 p-4 transition hover:border-white/20"
-                      >
-                        <div
-                          className="absolute inset-y-0 left-0 w-1.5"
-                          style={{ backgroundColor: accentHex }}
-                        />
-                        <div className="pl-2">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 p-1">
-                                <ClubCrest
-                                  src={
-                                    player.teamLogo ||
-                                    (player.footballDataTeamId
-                                      ? `https://crests.football-data.org/${player.footballDataTeamId}.png`
-                                      : undefined)
-                                  }
-                                  alt={player.teamName}
-                                  sizeClass="h-7 w-7"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-bold text-white">
-                                  {player.name}
-                                </p>
-                                <p className="truncate text-[11px] text-sky-300">
-                                  {player.teamName}
-                                  {player.enName ? (
-                                    <span className="text-slate-400">
-                                      {" "}
-                                      • {player.enName}
-                                    </span>
-                                  ) : null}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => removePlayer(player.id)}
-                              title="選手を削除"
-                              className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-
-                          <div className="mt-3 border-t border-white/5 pt-3">
-                            <ColorPalettePicker
-                              value={player.colorId || "default"}
-                              onChange={(cid) =>
-                                updatePlayerColor(player.id, cid)
-                              }
-                              compact
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
-        </div>
-
-        {/* 補足フッター */}
-        <section className="mt-8 rounded-2xl border border-white/10 bg-slate-900/50 p-5 text-xs text-slate-400">
-          <p>
-            💡 変更内容は自動で保存されます。日時が確定した試合のみが専用カレンダー「PitchSync」へ登録され、未定の日程も確定次第、結果や日程変更とあわせて毎日 4:00 に自動追加・更新されます。
-          </p>
-        </section>
+              </div>
+            </section>
+          </div>
+        )}
       </main>
+
+      {/* ===== フローティング同期ボタン（タブバーのすぐ上・どの画面でも片手アクセス） ===== */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[78px] z-40 px-4 sm:bottom-[82px] sm:px-6">
+        <div className="mx-auto flex max-w-6xl justify-end">
+          <div className="pointer-events-auto relative">
+            {hasUnsyncedChanges && !syncing && (
+              <span className="absolute -top-2.5 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-amber-300/60 bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-slate-950 shadow-md">
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-950 animate-ping" />
+                未同期
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSyncNow}
+              disabled={syncing}
+              className={`inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 px-5 py-3.5 text-sm font-extrabold text-slate-950 transition-all duration-200 hover:brightness-110 active:scale-95 disabled:opacity-70 cursor-pointer ${
+                hasUnsyncedChanges
+                  ? "shadow-[0_0_32px_rgba(16,185,129,0.75)] ring-2 ring-emerald-300/70"
+                  : "shadow-[0_10px_30px_-5px_rgba(16,185,129,0.55)]"
+              }`}
+            >
+              {syncing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4 stroke-[2.5]" />
+              )}
+              <span>{syncing ? "同期中..." : "今すぐ同期"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ===== 画面下部の固定タブバー（スマホ片手操作対応） ===== */}
+      <nav
+        aria-label="メインナビゲーション"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#060913]/90 backdrop-blur-2xl pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 px-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("home")}
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl transition cursor-pointer ${
+              activeTab === "home"
+                ? "text-emerald-400"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Home
+              className={`h-5 w-5 ${
+                activeTab === "home" ? "stroke-[2.4]" : "stroke-[1.8]"
+              }`}
+            />
+            <span className="text-[11px] font-bold">ホーム</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("select")}
+            className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition cursor-pointer ${
+              activeTab === "select"
+                ? "text-emerald-400"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <div className="relative">
+              <Trophy
+                className={`h-5 w-5 ${
+                  activeTab === "select" ? "stroke-[2.4]" : "stroke-[1.8]"
+                }`}
+              />
+              {totalSelectedCount > 0 && (
+                <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-extrabold text-slate-950">
+                  {totalSelectedCount}
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] font-bold">クラブ・選手</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("settings")}
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl transition cursor-pointer ${
+              activeTab === "settings"
+                ? "text-emerald-400"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Settings
+              className={`h-5 w-5 ${
+                activeTab === "settings" ? "stroke-[2.4]" : "stroke-[1.8]"
+              }`}
+            />
+            <span className="text-[11px] font-bold">設定</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

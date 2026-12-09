@@ -55,14 +55,11 @@ async function DashboardLoader() {
 
 function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-[#060913] px-4 py-8 sm:px-6">
+    <div className="min-h-screen bg-transparent px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-6">
-        <div className="h-14 animate-pulse rounded-2xl bg-slate-900/80" />
-        <div className="h-36 animate-pulse rounded-2xl bg-slate-900/70" />
-        <div className="grid gap-8 lg:grid-cols-2">
-          <div className="h-96 animate-pulse rounded-2xl bg-slate-900/60" />
-          <div className="h-96 animate-pulse rounded-2xl bg-slate-900/60" />
-        </div>
+        <div className="h-14 animate-pulse rounded-2xl bg-slate-900/70 backdrop-blur-xl" />
+        <div className="h-20 animate-pulse rounded-2xl bg-slate-900/60 backdrop-blur-xl" />
+        <div className="h-64 animate-pulse rounded-2xl bg-slate-900/60 backdrop-blur-xl" />
       </div>
     </div>
   );
