@@ -52,21 +52,24 @@ export function GoogleLoginButton({
   const sizeClasses =
     size === "lg"
       ? "px-7 py-4 text-base font-semibold gap-3"
-      : "px-4 py-2.5 text-sm font-semibold gap-2";
+      : "px-3 py-1.5 text-xs font-semibold gap-1.5 sm:px-4 sm:py-2.5 sm:text-sm sm:gap-2";
+
+  const iconSizeClasses =
+    size === "lg" ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0 sm:h-5 sm:w-5";
 
   return (
-    <div className="inline-flex flex-col items-start gap-2">
+    <div className="inline-flex shrink-0 flex-col items-start gap-2">
       <button
         type="button"
         onClick={handleLogin}
         disabled={loading}
-        className={`group inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-[0_0_30px_-5px_rgba(16,185,129,0.55)] transition-all duration-200 hover:brightness-110 hover:shadow-[0_0_40px_-4px_rgba(16,185,129,0.75)] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${sizeClasses} ${className}`}
+        className={`group inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 shadow-[0_0_30px_-5px_rgba(16,185,129,0.55)] transition-all duration-200 hover:brightness-110 hover:shadow-[0_0_40px_-4px_rgba(16,185,129,0.75)] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${sizeClasses} ${className}`}
       >
         {loading ? (
-          <Loader2 className="h-5 w-5 animate-spin" />
+          <Loader2 className={`${iconSizeClasses} animate-spin`} />
         ) : (
           <svg
-            className="h-5 w-5 shrink-0"
+            className={iconSizeClasses}
             viewBox="0 0 24 24"
             aria-hidden="true"
           >
@@ -88,9 +91,15 @@ export function GoogleLoginButton({
             />
           </svg>
         )}
-        <span>{loading ? "Google認証へ移動中..." : label}</span>
+        <span className="whitespace-nowrap">
+          {loading ? "移動中..." : label}
+        </span>
         {!loading && (
-          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+          <ArrowRight
+            className={`h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1 ${
+              size === "md" ? "hidden sm:inline-block" : ""
+            }`}
+          />
         )}
       </button>
       {errorMsg && (

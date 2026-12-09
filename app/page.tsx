@@ -180,33 +180,39 @@ async function HomeSessionGate() {
     <div className="relative min-h-screen w-full max-w-full flex flex-col overflow-x-hidden bg-transparent">
       {/* ヘッダー */}
       <header className="relative z-20 border-b border-white/10 bg-[#060913]/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-4">
+          <Link
+            href="/"
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap sm:gap-2.5"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/pitchsync-logo.png"
               alt="PitchSync"
               width={38}
               height={38}
-              className="h-9 w-9 rounded-xl object-cover ring-1 ring-emerald-400/40 shadow-lg shadow-emerald-500/25"
+              className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-emerald-400/40 shadow-lg shadow-emerald-500/25 sm:h-9 sm:w-9"
             />
-            <div>
-              <span className="text-lg font-bold tracking-tight text-white">
+            <div className="flex items-center whitespace-nowrap">
+              <span className="whitespace-nowrap text-base font-bold tracking-tight text-white sm:text-lg">
                 Pitch<span className="text-emerald-400">Sync</span>
               </span>
-              <span className="ml-2 hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-block">
+              <span className="ml-2 hidden shrink-0 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-block">
                 Auto Calendar
               </span>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <Link
               href="/guides"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:text-emerald-300"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:text-emerald-300 sm:gap-1.5 sm:px-3 sm:py-2"
             >
-              <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-              <span>観戦ガイド</span>
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <span className="whitespace-nowrap sm:hidden">ガイド</span>
+              <span className="hidden whitespace-nowrap sm:inline">
+                観戦ガイド
+              </span>
             </Link>
             <GoogleLoginButton label="ログイン" size="md" />
           </div>
