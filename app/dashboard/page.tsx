@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentFootballSeason } from "@/lib/football";
 import { decodeCalendarTemplateSettings } from "@/lib/calendar-template";
 import { DashboardClient } from "@/components/DashboardClient";
+import { SplashScreen } from "@/components/SplashScreen";
 import type { FavoritePlayer, FavoriteTeam } from "@/lib/types";
 
 async function DashboardLoader() {
@@ -53,21 +54,9 @@ async function DashboardLoader() {
   );
 }
 
-function DashboardSkeleton() {
-  return (
-    <div className="min-h-screen bg-transparent px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="h-14 animate-pulse rounded-2xl bg-slate-900/70 backdrop-blur-xl" />
-        <div className="h-20 animate-pulse rounded-2xl bg-slate-900/60 backdrop-blur-xl" />
-        <div className="h-64 animate-pulse rounded-2xl bg-slate-900/60 backdrop-blur-xl" />
-      </div>
-    </div>
-  );
-}
-
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<SplashScreen />}>
       <DashboardLoader />
     </Suspense>
   );

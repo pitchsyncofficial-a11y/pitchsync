@@ -38,7 +38,6 @@ import {
   Clock,
   ExternalLink,
   Globe,
-  Home,
   Loader2,
   LogOut,
   Plus,
@@ -56,7 +55,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-type MainTab = "home" | "select" | "settings";
+type MainTab = "select" | "schedule" | "settings";
 type SelectSubTab = "clubs" | "players";
 type StandingLeagueCode = "SA" | "PL" | "PD" | "BL1" | "FL1";
 
@@ -195,7 +194,7 @@ function ClubCrest({
   if (!src || failed) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center justify-center rounded-md bg-white/10 text-emerald-300 ${sizeClass}`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-md bg-slate-200/90 text-slate-800 ring-1 ring-white/30 shadow-xs ${sizeClass}`}
       >
         <Shield className="h-3.5 w-3.5" />
       </span>
@@ -203,13 +202,17 @@ function ClubCrest({
   }
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={alt}
-      onError={() => setFailed(true)}
-      className={`shrink-0 object-contain ${sizeClass}`}
-    />
+    <span
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-200/90 p-[2px] ring-1 ring-white/30 shadow-[0_1px_3px_rgba(0,0,0,0.45)] ${sizeClass}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        onError={() => setFailed(true)}
+        className="h-full w-full object-contain"
+      />
+    </span>
   );
 }
 
@@ -282,14 +285,8 @@ function getPositionBadgeStyle(
 }
 
 export function DashboardClient({ initialSettings }: DashboardClientProps) {
-  const totalInitialSelected =
-    initialSettings.favoriteTeams.length +
-    initialSettings.favoritePlayers.length;
-
-  // タブ状態（未登録なら最初から選択タブ、登録済みならホームタブ）
-  const [activeTab, setActiveTab] = useState<MainTab>(
-    totalInitialSelected > 0 ? "home" : "select"
-  );
+  // 初期選択タブは常に「クラブ・選手」（左端のメインタブ）
+  const [activeTab, setActiveTab] = useState<MainTab>("select");
   const [selectSubTab, setSelectSubTab] = useState<SelectSubTab>("clubs");
 
   // ユーザー設定状態
@@ -379,7 +376,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   }, [favoriteTeams, favoritePlayers, upcomingReloadCounter]);
 
   useEffect(() => {
-    if (activeTab !== "home") return;
+    if (activeTab !== "schedule") return;
     if (totalSelectedCount === 0) return;
     if (upcomingLoadedKey === selectionSignature) return;
 
@@ -416,7 +413,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   }, [activeTab, totalSelectedCount, selectionSignature, upcomingLoadedKey]);
 
   const loadingUpcoming =
-    activeTab === "home" &&
+    activeTab === "schedule" &&
     totalSelectedCount > 0 &&
     upcomingLoadedKey !== selectionSignature;
 
@@ -929,10 +926,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-slate-100 pb-36 sm:pb-32">
-      {/* ===== 固定トップヘッダー ===== */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/80 backdrop-blur-2xl">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-transparent text-slate-100 pb-44 sm:pb-40">
+      {/* ===== 固定トップヘッダー（ノッチ・セーフエリア対応） ===== */}
+      <header className="sticky top-0 z-30 w-full max-w-full overflow-hidden border-b border-white/10 bg-[#060913]/82 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
+        <div className="mx-auto flex h-14 w-full max-w-6xl min-w-0 items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/20">
               <Calendar className="h-4 w-4 stroke-[2.5]" />
@@ -980,10 +977,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
         </div>
       </header>
 
-      {/* ===== 画面上部の選択中バッジ（チップ）常時表示バー ===== */}
-      <div className="sticky top-14 z-20 border-b border-white/10 bg-[#060913]/72 backdrop-blur-xl">
-        <div className="mx-auto max-w-6xl px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-2">
+      {/* ===== 画面上部の選択中バッジ（チップ）常時表示バー（横スクロール内側完結） ===== */}
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 w-full max-w-full overflow-hidden border-b border-white/10 bg-[#060913]/76 backdrop-blur-xl">
+        <div className="mx-auto w-full max-w-6xl min-w-0 px-4 py-2.5 sm:px-6">
+          <div className="flex w-full min-w-0 items-center gap-2">
             <span className="shrink-0 text-[11px] font-bold text-slate-400">
               選択中
               <span className="ml-1 rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
@@ -995,13 +992,13 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
               <button
                 type="button"
                 onClick={() => setActiveTab("select")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20 cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20 cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
                 <span>クラブや選手を追加する</span>
               </button>
             ) : (
-              <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+              <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto sm:flex-wrap">
                 {favoriteTeams.map((team) => {
                   const isDefault = !team.colorId || team.colorId === "default";
                   const dotHex = isDefault
@@ -1019,7 +1016,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                       <ClubCrest
                         src={team.logo}
                         alt={team.name}
-                        sizeClass="h-3.5 w-3.5"
+                        sizeClass="h-4 w-4"
                       />
                       <span className="max-w-[110px] truncate">
                         {team.jaName || team.name}
@@ -1059,7 +1056,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                             : undefined)
                         }
                         alt={player.teamName}
-                        sizeClass="h-3.5 w-3.5"
+                        sizeClass="h-4 w-4"
                       />
                       <span className="max-w-[100px] truncate">
                         {player.name}
@@ -1082,7 +1079,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
       </div>
 
       {/* ===== メインコンテンツ ===== */}
-      <main className="relative z-10 mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
+      <main className="relative z-10 mx-auto w-full max-w-6xl min-w-0 overflow-x-hidden px-4 py-5 sm:px-6 sm:py-7">
         {/* リフレッシュトークン未連携警告 */}
         {!initialSettings.hasGoogleRefreshToken && (
           <div className="mb-5 flex flex-col items-start justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-950/55 p-4 backdrop-blur-xl sm:flex-row sm:items-center">
@@ -1153,17 +1150,17 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
         )}
 
         {/* ============================================================
-            TAB 1: ホーム（同期状況・直近試合・最新結果）
+            TAB 2: 試合日程（同期状況・直近の試合予定・最新結果）
         ============================================================ */}
-        {activeTab === "home" && (
-          <div className="space-y-6">
+        {activeTab === "schedule" && (
+          <div className="space-y-6 w-full min-w-0">
             {/* 同期ステータス概要カード */}
-            <section className="rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-6">
+            <section className="w-full min-w-0 overflow-hidden rounded-2xl border border-white/12 bg-slate-900/70 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-6">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-                      ホーム
+                      試合日程・結果
                     </h1>
                     {hasUnsyncedChanges && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
@@ -1467,12 +1464,12 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
         )}
 
         {/* ============================================================
-            TAB 2: クラブ・選手選択（スマホはサブタブ切替 / PCは2カラム）
+            TAB 1: クラブ・選手選択（初期デフォルトタブ）
         ============================================================ */}
         {activeTab === "select" && (
-          <div>
+          <div className="w-full min-w-0">
             {/* スマホ用サブ切替ピル */}
-            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-slate-900/75 p-1.5 backdrop-blur-xl lg:hidden">
+            <div className="mb-4 grid w-full grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-slate-900/75 p-1.5 backdrop-blur-xl lg:hidden">
               <button
                 type="button"
                 onClick={() => setSelectSubTab("clubs")}
@@ -1505,12 +1502,12 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
               </button>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid w-full min-w-0 gap-6 lg:grid-cols-2">
               {/* ===== 1. 推しクラブセクション（5大リーグ順位表） ===== */}
               <section
                 className={`${
                   selectSubTab === "clubs" ? "flex" : "hidden lg:flex"
-                } flex-col rounded-2xl border border-white/12 bg-slate-900/70 p-4 shadow-xl backdrop-blur-xl sm:p-6`}
+                } w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-slate-900/70 p-4 shadow-xl backdrop-blur-xl sm:p-6`}
               >
                 <div className="mb-4 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -1575,10 +1572,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                   </button>
                 </form>
 
-                {/* 5リーグタブ（SVG国旗統一） */}
+                {/* 5リーグタブ（SVG国旗統一・内側横スクロール） */}
                 {!teamQuery.trim() && (
                   <div
-                    className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap"
+                    className="no-scrollbar mt-3.5 flex w-full min-w-0 gap-1.5 overflow-x-auto pb-1 sm:flex-wrap"
                     role="tablist"
                     aria-label="リーグ順位表タブ"
                   >
@@ -2007,7 +2004,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
               <section
                 className={`${
                   selectSubTab === "players" ? "flex" : "hidden lg:flex"
-                } flex-col rounded-2xl border border-white/12 bg-slate-900/70 p-4 shadow-xl backdrop-blur-xl sm:p-6`}
+                } w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-slate-900/70 p-4 shadow-xl backdrop-blur-xl sm:p-6`}
               >
                 <div className="mb-4 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -2051,10 +2048,10 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                   )}
                 </div>
 
-                {/* リーグ別タブ（SVG国旗統一） */}
+                {/* リーグ別タブ（SVG国旗統一・内側横スクロール） */}
                 {!playerQuery.trim() && (
                   <div
-                    className="no-scrollbar mt-3.5 flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap"
+                    className="no-scrollbar mt-3.5 flex w-full min-w-0 gap-1.5 overflow-x-auto pb-1 sm:flex-wrap"
                     role="tablist"
                     aria-label="欧州5大リーグ別日本人選手タブ"
                   >
@@ -2364,8 +2361,8 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
         )}
       </main>
 
-      {/* ===== フローティング同期ボタン（タブバーのすぐ上・どの画面でも片手アクセス） ===== */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[78px] z-40 px-4 sm:bottom-[82px] sm:px-6">
+      {/* ===== フローティング同期ボタン（タブバーのすぐ上・セーフエリア連動） ===== */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 px-4 sm:bottom-[calc(5rem+env(safe-area-inset-bottom))] sm:px-6">
         <div className="mx-auto flex max-w-6xl justify-end">
           <div className="pointer-events-auto relative">
             {hasUnsyncedChanges && !syncing && (
@@ -2395,29 +2392,12 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
         </div>
       </div>
 
-      {/* ===== 画面下部の固定タブバー（スマホ片手操作対応） ===== */}
+      {/* ===== 画面下部の固定タブバー（左から：クラブ・選手 / 試合日程 / 設定） ===== */}
       <nav
         aria-label="メインナビゲーション"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#060913]/90 backdrop-blur-2xl pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 z-40 w-full max-w-full border-t border-white/10 bg-[#060913]/92 backdrop-blur-2xl pb-[env(safe-area-inset-bottom)]"
       >
         <div className="mx-auto grid h-16 max-w-2xl grid-cols-3 px-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("home")}
-            className={`flex flex-col items-center justify-center gap-1 rounded-xl transition cursor-pointer ${
-              activeTab === "home"
-                ? "text-emerald-400"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <Home
-              className={`h-5 w-5 ${
-                activeTab === "home" ? "stroke-[2.4]" : "stroke-[1.8]"
-              }`}
-            />
-            <span className="text-[11px] font-bold">ホーム</span>
-          </button>
-
           <button
             type="button"
             onClick={() => setActiveTab("select")}
@@ -2440,6 +2420,23 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
               )}
             </div>
             <span className="text-[11px] font-bold">クラブ・選手</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("schedule")}
+            className={`flex flex-col items-center justify-center gap-1 rounded-xl transition cursor-pointer ${
+              activeTab === "schedule"
+                ? "text-emerald-400"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Calendar
+              className={`h-5 w-5 ${
+                activeTab === "schedule" ? "stroke-[2.4]" : "stroke-[1.8]"
+              }`}
+            />
+            <span className="text-[11px] font-bold">試合日程</span>
           </button>
 
           <button

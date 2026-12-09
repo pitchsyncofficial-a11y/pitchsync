@@ -70,9 +70,25 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .logo-marquee-left,
-  .logo-marquee-right {
+  .logo-marquee-right,
+  .pitch-progress-bar {
     animation: none !important;
   }
+}
+
+/* スプラッシュ画面プログレスバー */
+@keyframes pitch-progress-slide {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+  }
+}
+
+.pitch-progress-bar {
+  will-change: transform;
+  animation: pitch-progress-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* 横スクロールバー非表示（スマホ上部バッジバー等） */

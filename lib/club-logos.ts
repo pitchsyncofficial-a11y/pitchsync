@@ -122,14 +122,25 @@ export function getApiFootballLogoUrl(id: number): string {
 }
 
 /**
- * 決定的に5大リーグのロゴがバランスよく混ざるよう複数列（6列）へ分割
+ * 決定的に5大リーグのロゴがバランスよく混ざるよう複数列（デフォルト16列×24ロゴ）へ展開
+ * 縦長iPhone・大画面PCの四隅まで途切れず埋めるための十分な列数・長さを確保
  */
-export function buildBackdropRows(rowCount = 6): BackdropClubLogo[][] {
-  const rows: BackdropClubLogo[][] = Array.from({ length: rowCount }, () => []);
-  // リーグが均等に散らばるインデックス順で配分
-  BIG_FIVE_CLUB_LOGOS.forEach((club, index) => {
-    const rowIdx = (index * 7 + Math.floor(index / rowCount)) % rowCount;
-    rows[rowIdx].push(club);
-  });
+export function buildBackdropRows(
+  rowCount = 16,
+  itemsPerRow = 24
+): BackdropClubLogo[][] {
+  const total = BIG_FIVE_CLUB_LOGOS.length;
+  const rows: BackdropClubLogo[][] = [];
+
+  for (let r = 0; r < rowCount; r++) {
+    const row: BackdropClubLogo[] = [];
+    const startOffset = (r * 13) % total;
+    for (let i = 0; i < itemsPerRow; i++) {
+      const idx = (startOffset + i * 5) % total;
+      row.push(BIG_FIVE_CLUB_LOGOS[idx]);
+    }
+    rows.push(row);
+  }
+
   return rows;
 }
