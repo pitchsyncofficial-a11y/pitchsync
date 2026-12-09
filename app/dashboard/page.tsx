@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentFootballSeason } from "@/lib/football";
-import { decodeShowTitleTags } from "@/lib/master-data";
+import { decodeCalendarTemplateSettings } from "@/lib/calendar-template";
 import { DashboardClient } from "@/components/DashboardClient";
 import type { FavoritePlayer, FavoriteTeam } from "@/lib/types";
 
@@ -20,13 +20,15 @@ async function DashboardLoader() {
   const adminSupabase = createAdminClient();
   const { data } = await adminSupabase
     .from("user_settings")
-    .select(
-      "user_id, email, google_calendar_id, google_refresh_token, favorite_teams, favorite_players, default_color_id, last_synced_at"
-    )
+    .select("*")
     .eq("user_id", user.id)
     .maybeSingle();
 
   const season = getCurrentFootballSeason();
+  const templateSettings = decodeCalendarTemplateSettings(
+    data?.default_color_id,
+    data?.calendar_template
+  );
 
   return (
     <DashboardClient
@@ -41,7 +43,9 @@ async function DashboardLoader() {
         favoritePlayers: Array.isArray(data?.favorite_players)
           ? (data.favorite_players as FavoritePlayer[])
           : [],
-        showTitleTags: decodeShowTitleTags(data?.default_color_id),
+        showTitleTags: templateSettings.showTitleTags,
+        titleTemplate: templateSettings.titleTemplate,
+        descriptionTemplate: templateSettings.descriptionTemplate,
         lastSyncedAt: data?.last_synced_at ?? null,
         season,
       }}

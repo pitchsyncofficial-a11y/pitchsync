@@ -446,6 +446,7 @@ export async function resolveLatestPlayerTeam(
 
 /**
  * 指定チームの現在シーズン全大会の試合日程を取得（fixtures_cache に6時間キャッシュ）
+ * ※ 0件の結果は絶対にキャッシュせず、既存の0件キャッシュも無視して再取得する
  */
 export async function getTeamFixtures(
   teamId: number,
@@ -460,7 +461,11 @@ export async function getTeamFixtures(
     .eq("cache_key", cacheKey)
     .maybeSingle();
 
-  if (cached?.fetched_at && Array.isArray(cached.data)) {
+  if (
+    cached?.fetched_at &&
+    Array.isArray(cached.data) &&
+    cached.data.length > 0
+  ) {
     const age = Date.now() - new Date(cached.fetched_at).getTime();
     if (age < CACHE_TTL_MS) {
       return cached.data as ApiFootballFixture[];
@@ -474,14 +479,352 @@ export async function getTeamFixtures(
 
   const fixtures = apiRes.response ?? [];
 
-  await adminSupabase.from("fixtures_cache").upsert(
-    {
-      cache_key: cacheKey,
-      data: fixtures,
-      fetched_at: new Date().toISOString(),
-    },
-    { onConflict: "cache_key" }
-  );
+  if (fixtures.length > 0) {
+    await adminSupabase.from("fixtures_cache").upsert(
+      {
+        cache_key: cacheKey,
+        data: fixtures,
+        fetched_at: new Date().toISOString(),
+      },
+      { onConflict: "cache_key" }
+    );
+  }
 
   return fixtures;
+}
+
+/**
+ * Football-Data.org Team ID -> API-Football Team ID 対応マップ
+ * （EL / UECL / コッパ・イタリア / FAカップ / DFBポカール等の補完取得用）
+ */
+const FD_TO_APIFB_TEAM_ID_MAP: Record<number, number> = {
+  // Italy
+  98: 489, // AC Milan
+  108: 505, // Inter
+  109: 496, // Juventus
+  113: 492, // Napoli
+  100: 497, // AS Roma
+  110: 487, // Lazio
+  102: 499, // Atalanta
+  99: 502, // Fiorentina
+  103: 500, // Bologna
+  112: 523, // Parma
+  104: 490, // Cagliari
+  586: 503, // Torino
+  115: 494, // Udinese
+  107: 495, // Genoa
+
+  // England
+  57: 42, // Arsenal
+  64: 40, // Liverpool
+  65: 50, // Man City
+  66: 33, // Man United
+  61: 49, // Chelsea
+  73: 47, // Tottenham
+  58: 66, // Aston Villa
+  397: 51, // Brighton
+  354: 52, // Crystal Palace
+  67: 34, // Newcastle
+  341: 63, // Leeds United
+  349: 57, // Ipswich Town
+  322: 64, // Hull City
+  1076: 1346, // Coventry City
+  563: 48, // West Ham
+  76: 39, // Wolves
+  63: 36, // Fulham
+  402: 55, // Brentford
+  62: 45, // Everton
+  1044: 35, // Bournemouth
+  351: 65, // Nottingham Forest
+
+  // Spain
+  86: 541, // Real Madrid
+  81: 529, // Barcelona
+  78: 530, // Atletico Madrid
+  92: 548, // Real Sociedad
+  77: 531, // Athletic Club
+  94: 533, // Villarreal
+  95: 532, // Valencia
+  559: 536, // Sevilla
+  90: 543, // Real Betis
+  298: 547, // Girona
+  89: 798, // Mallorca
+
+  // Germany
+  5: 157, // Bayern Munich
+  4: 165, // Borussia Dortmund
+  3: 168, // Bayer Leverkusen
+  19: 169, // Eintracht Frankfurt
+  17: 160, // SC Freiburg
+  15: 164, // Mainz 05
+  2: 167, // Hoffenheim
+  18: 163, // Borussia MG
+  11: 161, // Wolfsburg
+  6: 174, // Schalke 04
+  721: 173, // RB Leipzig
+  10: 172, // VfB Stuttgart
+  12: 162, // Werder Bremen
+  28: 182, // Union Berlin
+
+  // France
+  524: 85, // PSG
+  548: 91, // AS Monaco
+  516: 81, // Marseille
+  523: 80, // Lyon
+  521: 79, // Lille
+  547: 93, // Reims
+  533: 111, // Le Havre
+  522: 84, // Nice
+  546: 116, // Lens
+  529: 94, // Rennes
+  576: 95, // Strasbourg
+
+  // Netherlands / Portugal / Belgium / Scotland
+  674: 197, // PSV
+  675: 209, // Feyenoord
+  678: 194, // Ajax
+  498: 228, // Sporting CP
+  1903: 211, // Benfica
+  503: 212, // Porto
+  732: 247, // Celtic
+  851: 569, // Club Brugge
+};
+
+/**
+ * Football-Data.org 無料枠でカバーされない欧州カップ戦・各国国内カップ戦・スーパー杯の API-Football League IDs
+ */
+const CUP_AND_EUROPEAN_LEAGUE_IDS = new Set<number>([
+  3, // UEFA Europa League (EL)
+  848, // UEFA Europa Conference League (UECL)
+  531, // UEFA Super Cup
+  137, // Coppa Italia
+  547, // Supercoppa Italiana
+  45, // FA Cup
+  48, // EFL Cup (Carabao Cup)
+  528, // Community Shield
+  81, // DFB Pokal
+  529, // DFL-Supercup
+  143, // Copa del Rey
+  556, // Supercopa de España
+  66, // Coupe de France
+  526, // Trophée des Champions
+  90, // KNVB Beker
+  543, // Johan Cruijff Schaal
+  96, // Taça de Portugal
+  147, // Belgian Cup
+]);
+
+/**
+ * Football-Data.org の match.id と衝突しない API-Football 由来 fixture_id オフセット
+ * (PostgreSQL integer 上限 2,147,483,647 以内)
+ */
+export const API_FOOTBALL_FIXTURE_ID_OFFSET = 1_000_000_000;
+
+function isCupOrEuropeanCompetition(fixture: ApiFootballFixture): boolean {
+  const id = fixture.league.id;
+  const lower = (fixture.league.name ?? "").toLowerCase();
+
+  // 親善試合は除外
+  if (lower.includes("friendl")) {
+    return false;
+  }
+
+  if (CUP_AND_EUROPEAN_LEAGUE_IDS.has(id)) {
+    return true;
+  }
+
+  return (
+    lower.includes("europa league") ||
+    lower.includes("conference league") ||
+    lower.includes("coppa italia") ||
+    lower.includes("supercoppa") ||
+    lower.includes("fa cup") ||
+    lower.includes("efl cup") ||
+    lower.includes("carabao") ||
+    lower.includes("community shield") ||
+    lower.includes("dfb pokal") ||
+    lower.includes("dfb-pokal") ||
+    lower.includes("dfl-supercup") ||
+    lower.includes("copa del rey") ||
+    lower.includes("supercopa") ||
+    lower.includes("coupe de france") ||
+    lower.includes("trophée des champions") ||
+    lower.includes("trophee des champions") ||
+    lower.includes("knvb beker") ||
+    lower.includes("uefa super cup")
+  );
+}
+
+function normalizeApiFootballStatus(shortStatus: string): string {
+  const s = (shortStatus ?? "").toUpperCase();
+  if (s === "NS") return "TIMED";
+  if (["1H", "2H", "ET", "BT", "P", "LIVE"].includes(s)) return "IN_PLAY";
+  if (s === "HT") return "PAUSED";
+  if (["FT", "AET", "PEN"].includes(s)) return "FINISHED";
+  if (s === "TBD") return "SCHEDULED";
+  if (s === "PST") return "POSTPONED";
+  if (["CANC", "ABD", "AWD", "WO"].includes(s)) return "CANCELLED";
+  if (["SUSP", "INT"].includes(s)) return "SUSPENDED";
+  return "SCHEDULED";
+}
+
+/**
+ * クラブ名 / Football-Data ID から API-Football の Team ID を解決（キャッシュ付き）
+ */
+export async function resolveApiFootballTeamId(
+  teamName: string,
+  fdTeamId: number | null,
+  adminSupabase: SupabaseClient
+): Promise<number | null> {
+  if (fdTeamId && FD_TO_APIFB_TEAM_ID_MAP[fdTeamId]) {
+    return FD_TO_APIFB_TEAM_ID_MAP[fdTeamId];
+  }
+
+  const normalizedKey = teamName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+  if (!normalizedKey) return null;
+
+  const cacheKey = `apifb_teamid_${normalizedKey}`;
+  const { data: cached } = await adminSupabase
+    .from("fixtures_cache")
+    .select("data, fetched_at")
+    .eq("cache_key", cacheKey)
+    .maybeSingle();
+
+  if (
+    cached?.fetched_at &&
+    cached.data &&
+    typeof (cached.data as { id?: number }).id === "number"
+  ) {
+    const age = Date.now() - new Date(cached.fetched_at).getTime();
+    if (age < CACHE_TTL_MS * 4) {
+      return (cached.data as { id: number }).id;
+    }
+  }
+
+  try {
+    const teams = await searchTeams(teamName);
+    const matched = teams[0];
+    if (matched?.id) {
+      await adminSupabase.from("fixtures_cache").upsert(
+        {
+          cache_key: cacheKey,
+          data: { id: matched.id, name: matched.name },
+          fetched_at: new Date().toISOString(),
+        },
+        { onConflict: "cache_key" }
+      );
+      return matched.id;
+    }
+  } catch (err) {
+    console.warn(`[api-football] チームID解決をスキップ (${teamName}):`, err);
+  }
+
+  return null;
+}
+
+/**
+ * API-Football から EL・UECL・各国国内カップ戦・スーパー杯等の試合を補完取得
+ * （6時間キャッシュ・0件は絶対にキャッシュしない・無料プラン制限時も安全にフォールバック）
+ */
+export async function getApiFootballCupFixtures(
+  apiTeamId: number,
+  season: number,
+  includeAllOfficialCompetitions: boolean,
+  adminSupabase: SupabaseClient
+): Promise<ApiFootballFixture[]> {
+  if (!process.env.API_FOOTBALL_KEY) {
+    return [];
+  }
+
+  const cacheKey = `apifb_all_v1_team_${apiTeamId}_season_${season}`;
+  let rawFixtures: ApiFootballFixture[] | null = null;
+
+  const { data: cached } = await adminSupabase
+    .from("fixtures_cache")
+    .select("data, fetched_at")
+    .eq("cache_key", cacheKey)
+    .maybeSingle();
+
+  if (
+    cached?.fetched_at &&
+    Array.isArray(cached.data) &&
+    cached.data.length > 0
+  ) {
+    const age = Date.now() - new Date(cached.fetched_at).getTime();
+    if (age < CACHE_TTL_MS) {
+      rawFixtures = cached.data as ApiFootballFixture[];
+    }
+  }
+
+  if (!rawFixtures) {
+    try {
+      // 1. 現在シーズン全公式戦を取得
+      const res = await fetchApiFootball<ApiFootballFixture>(
+        `/fixtures?team=${apiTeamId}&season=${season}`
+      );
+      let fetched = res.response ?? [];
+
+      // 2. もし無料プラン制限等で現在シーズンが0件だった場合、直近予定試合 (next=20) でフォールバック試行
+      if (fetched.length === 0) {
+        try {
+          const nextRes = await fetchApiFootball<ApiFootballFixture>(
+            `/fixtures?team=${apiTeamId}&next=20`
+          );
+          if ((nextRes.response ?? []).length > 0) {
+            fetched = nextRes.response ?? [];
+          }
+        } catch {
+          // フォールバック不可時は安全にスキップ
+        }
+      }
+
+      rawFixtures = fetched;
+
+      // 0件は絶対にキャッシュしない
+      if (rawFixtures.length > 0) {
+        await adminSupabase.from("fixtures_cache").upsert(
+          {
+            cache_key: cacheKey,
+            data: rawFixtures,
+            fetched_at: new Date().toISOString(),
+          },
+          { onConflict: "cache_key" }
+        );
+      }
+    } catch (err) {
+      console.warn(
+        `[api-football] カップ戦補完取得をスキップ (team=${apiTeamId}, season=${season}):`,
+        err
+      );
+      return [];
+    }
+  }
+
+  const filtered = rawFixtures.filter((f) => {
+    const lowerName = (f.league?.name ?? "").toLowerCase();
+    if (lowerName.includes("friendl")) return false;
+    if (includeAllOfficialCompetitions) return true;
+    return isCupOrEuropeanCompetition(f);
+  });
+
+  // 共通フォーマットへ正規化（rawStatus 付与 + 衝突しない fixture_id オフセット）
+  return filtered.map((f) => ({
+    ...f,
+    fixture: {
+      ...f.fixture,
+      id:
+        f.fixture.id >= API_FOOTBALL_FIXTURE_ID_OFFSET
+          ? f.fixture.id
+          : API_FOOTBALL_FIXTURE_ID_OFFSET + f.fixture.id,
+      status: {
+        ...f.fixture.status,
+        rawStatus: normalizeApiFootballStatus(f.fixture.status.short),
+      },
+    },
+  }));
 }

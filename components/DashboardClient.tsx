@@ -4,6 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { ColorPalettePicker } from "@/components/ColorPalettePicker";
+import { CalendarTemplateEditor } from "@/components/CalendarTemplateEditor";
+import {
+  DEFAULT_DESCRIPTION_TEMPLATE,
+  DEFAULT_TITLE_TEMPLATE,
+} from "@/lib/calendar-template";
 import { getCalendarColorById } from "@/lib/constants";
 import {
   JAPANESE_PLAYERS_2026_27,
@@ -112,6 +117,8 @@ interface InitialDashboardSettings {
   favoriteTeams: FavoriteTeam[];
   favoritePlayers: FavoritePlayer[];
   showTitleTags: boolean;
+  titleTemplate: string;
+  descriptionTemplate: string;
   lastSyncedAt: string | null;
   season: number;
 }
@@ -256,6 +263,15 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   );
   const [showTitleTags, setShowTitleTags] = useState<boolean>(
     initialSettings.showTitleTags
+  );
+  const [titleTemplate, setTitleTemplate] = useState<string>(
+    initialSettings.titleTemplate
+  );
+  const [descriptionTemplate, setDescriptionTemplate] = useState<string>(
+    initialSettings.descriptionTemplate
+  );
+  const templateDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
   );
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(
     initialSettings.lastSyncedAt
@@ -465,7 +481,9 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   const persistSettings = async (
     nextTeams: FavoriteTeam[],
     nextPlayers: FavoritePlayer[],
-    nextShowTitleTags: boolean = showTitleTags
+    nextShowTitleTags: boolean = showTitleTags,
+    nextTitleTemplate: string = titleTemplate,
+    nextDescriptionTemplate: string = descriptionTemplate
   ) => {
     const seq = ++saveSeqRef.current;
     setSaveStatus("saving");
@@ -479,6 +497,8 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
           favorite_teams: nextTeams,
           favorite_players: nextPlayers,
           show_title_tags: nextShowTitleTags,
+          title_template: nextTitleTemplate,
+          description_template: nextDescriptionTemplate,
         }),
       });
       const data = await res.json();
@@ -687,17 +707,68 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   const handleToggleTitleTags = () => {
     const next = !showTitleTags;
     setShowTitleTags(next);
-    void persistSettings(favoriteTeams, favoritePlayers, next);
+    void persistSettings(
+      favoriteTeams,
+      favoritePlayers,
+      next,
+      titleTemplate,
+      descriptionTemplate
+    );
+  };
+
+  // カスタム文言テンプレート変更（デバウンス自動保存）
+  const scheduleTemplateSave = (nextTitle: string, nextDesc: string) => {
+    if (templateDebounceRef.current) {
+      clearTimeout(templateDebounceRef.current);
+    }
+    setSaveStatus("saving");
+    templateDebounceRef.current = setTimeout(() => {
+      void persistSettings(
+        favoriteTeams,
+        favoritePlayers,
+        showTitleTags,
+        nextTitle,
+        nextDesc
+      );
+    }, 450);
+  };
+
+  const handleChangeTitleTemplate = (value: string) => {
+    setTitleTemplate(value);
+    scheduleTemplateSave(value, descriptionTemplate);
+  };
+
+  const handleChangeDescriptionTemplate = (value: string) => {
+    setDescriptionTemplate(value);
+    scheduleTemplateSave(titleTemplate, value);
+  };
+
+  const handleResetTemplate = () => {
+    if (templateDebounceRef.current) {
+      clearTimeout(templateDebounceRef.current);
+    }
+    setTitleTemplate(DEFAULT_TITLE_TEMPLATE);
+    setDescriptionTemplate(DEFAULT_DESCRIPTION_TEMPLATE);
+    void persistSettings(
+      favoriteTeams,
+      favoritePlayers,
+      showTitleTags,
+      DEFAULT_TITLE_TEMPLATE,
+      DEFAULT_DESCRIPTION_TEMPLATE
+    );
   };
 
   // 今すぐカレンダーに同期
   const handleSyncNow = async () => {
+    if (templateDebounceRef.current) {
+      clearTimeout(templateDebounceRef.current);
+    }
     setSyncing(true);
     setStatusBanner({
       type: "info",
       title: "Googleカレンダーへ同期しています...",
       detail:
-        "日時確定済みの試合日程を取得し、専用カレンダー「PitchSync」へ登録・更新しています（未定日程のクリーンアップも同時に行います）。",
+        "リーグ戦・CL・EL・各国カップ戦の確定試合を取得し、チェック解除された今後の予定の差分削除と同期を実行しています。",
     });
 
     try {
@@ -708,6 +779,8 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
           favorite_teams: favoriteTeams,
           favorite_players: favoritePlayers,
           show_title_tags: showTitleTags,
+          title_template: titleTemplate,
+          description_template: descriptionTemplate,
         }),
       });
 
@@ -721,22 +794,16 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
       setLastSyncedAt(summary.syncedAt);
       setCalendarId(summary.calendarId);
 
-      const deletedText =
-        summary.deleted && summary.deleted > 0
-          ? ` / 未定日程削除: ${summary.deleted}件`
-          : "";
+      const deletedCount = summary.deleted ?? 0;
       const failedText =
-        summary.failed > 0 ? ` / 失敗: ${summary.failed}件` : "";
+        summary.failed > 0 ? ` / ${summary.failed}件失敗` : "";
 
       setStatusBanner({
         type: "success",
-        title:
-          summary.totalFixtures === 0 && !(summary.deleted && summary.deleted > 0)
-            ? "同期完了（確定済み対象なし）"
-            : "Googleカレンダーへの同期が完了しました！",
+        title: "Googleカレンダーへの同期が完了しました！",
         detail:
           summary.message ??
-          `日時確定済みの全 ${summary.totalFixtures} 試合を処理しました（新規追加: ${summary.created}件 / 更新: ${summary.updated}件${deletedText}${failedText}）。`,
+          `${summary.created}件追加 / ${summary.updated}件更新 / ${deletedCount}件削除${failedText}（確定済み対象: 全${summary.totalFixtures}試合）`,
       });
     } catch (err) {
       setStatusBanner({
@@ -975,6 +1042,16 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
               />
             </button>
           </div>
+
+          {/* カレンダー予定の文言カスタマイズセクション */}
+          <CalendarTemplateEditor
+            showTitleTags={showTitleTags}
+            titleTemplate={titleTemplate}
+            descriptionTemplate={descriptionTemplate}
+            onChangeTitle={handleChangeTitleTemplate}
+            onChangeDescription={handleChangeDescriptionTemplate}
+            onResetToDefault={handleResetTemplate}
+          />
 
           {/* 同期ステータスバナー */}
           {statusBanner && (

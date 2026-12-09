@@ -1,4 +1,8 @@
-import { shortenClubName } from "./master-data";
+import {
+  DEFAULT_CALENDAR_TEMPLATE_SETTINGS,
+  renderCalendarText,
+  type CalendarTemplateSettings,
+} from "./calendar-template";
 import type { ApiFootballFixture } from "./types";
 
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -154,125 +158,6 @@ function formatJstIso(date: Date): string {
   return `${y}-${m}-${d}T${hh}:${mm}:${ss}+09:00`;
 }
 
-const FINISHED_STATUSES = new Set(["FT", "AET", "PEN"]);
-
-function formatKnockoutStage(stage: string): string {
-  const map: Record<string, string> = {
-    PLAYOFFS: "Playoffs",
-    LAST_16: "Round of 16",
-    QUARTER_FINALS: "Quarter-Finals",
-    SEMI_FINALS: "Semi-Finals",
-    FINAL: "Final",
-    THIRD_PLACE: "Third Place",
-  };
-  return (
-    map[stage] ??
-    stage
-      .toLowerCase()
-      .replace(/_/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase())
-  );
-}
-
-/**
- * 大会名＋節（ラウンド）の1行目を整形
- */
-function formatCompetitionRoundLine(fixture: ApiFootballFixture): string {
-  const code = (
-    fixture.league.code ??
-    fixture.league.country ??
-    ""
-  ).toUpperCase();
-  const rawName = fixture.league.name;
-  const lower = rawName.toLowerCase();
-  const matchday = fixture.league.matchday ?? null;
-  const stage = (fixture.league.stage ?? "").toUpperCase();
-
-  // UEFA Champions League
-  if (
-    code === "CL" ||
-    fixture.league.id === 2001 ||
-    lower.includes("champions league")
-  ) {
-    const isLeaguePhase =
-      !stage ||
-      stage === "LEAGUE_STAGE" ||
-      stage === "GROUP_STAGE" ||
-      stage === "REGULAR_SEASON";
-    if (isLeaguePhase && matchday) {
-      return `CL 第${matchday}節`;
-    }
-    if (stage && !isLeaguePhase) {
-      return `CL ${formatKnockoutStage(stage)}`;
-    }
-    return matchday ? `CL 第${matchday}節` : "CL";
-  }
-
-  let displayLeague = rawName;
-  if (code === "SA" || lower === "serie a") {
-    displayLeague = "Serie A";
-  } else if (code === "PL" || lower === "premier league") {
-    displayLeague = "Premier League";
-  } else if (
-    code === "PD" ||
-    lower === "primera division" ||
-    lower === "la liga"
-  ) {
-    displayLeague = "La Liga";
-  } else if (code === "BL1" || lower === "bundesliga") {
-    displayLeague = "Bundesliga";
-  } else if (code === "FL1" || lower === "ligue 1") {
-    displayLeague = "Ligue 1";
-  }
-
-  if (matchday) {
-    return `${displayLeague} 第${matchday}節`;
-  }
-  if (stage && stage !== "REGULAR_SEASON") {
-    return `${displayLeague} ${formatKnockoutStage(stage)}`;
-  }
-  return displayLeague;
-}
-
-/**
- * 日本の主な配信先（2行目）を整形
- */
-function formatBroadcastLine(fixture: ApiFootballFixture): string {
-  const code = (
-    fixture.league.code ??
-    fixture.league.country ??
-    ""
-  ).toUpperCase();
-  const lower = fixture.league.name.toLowerCase();
-
-  if (
-    code === "CL" ||
-    fixture.league.id === 2001 ||
-    lower.includes("champions league")
-  ) {
-    return "配信: WOWOW";
-  }
-  if (code === "PL" || lower === "premier league") {
-    return "配信: U-NEXT";
-  }
-  if (code === "BL1" || lower === "bundesliga") {
-    return "配信: スカパー！ / DAZN";
-  }
-  if (
-    code === "SA" ||
-    code === "PD" ||
-    code === "FL1" ||
-    lower === "serie a" ||
-    lower === "primera division" ||
-    lower === "la liga" ||
-    lower === "ligue 1"
-  ) {
-    return "配信: DAZN";
-  }
-
-  return "配信: 各配信サービス";
-}
-
 export interface GoogleCalendarEventBody {
   summary: string;
   description: string;
@@ -288,42 +173,40 @@ export interface GoogleCalendarEventBody {
   };
 }
 
+export interface BuildEventOptions {
+  fixture: ApiFootballFixture;
+  colorId?: string | null;
+  titleTags?: string[];
+  followedPlayerNames?: string[];
+  followedTeamNames?: string[];
+  templateSettings?: CalendarTemplateSettings;
+}
+
 /**
- * 試合データからシンプルな Google カレンダーイベントのペイロードを生成
- * - タイトル: タグON時は "[ACM] Milan vs Parma" / "[ACM / 中村敬斗] Milan vs Lyon"、OFF時は "Milan vs Parma"
- * - 概要: 「大会名＋節」と「配信先」の2行のみ
- * - 色: "default" または未設定時は null（POST時は省略、PATCH時は null で標準色へ戻す）
+ * 試合データとユーザーテンプレート設定から Google カレンダーイベントのペイロードを生成
  */
 export function buildCalendarEventPayload(
-  fixture: ApiFootballFixture,
-  colorId?: string | null,
-  titleTags: string[] = []
+  options: BuildEventOptions
 ): GoogleCalendarEventBody {
-  const shortHome = shortenClubName(fixture.teams.home.name);
-  const shortAway = shortenClubName(fixture.teams.away.name);
+  const {
+    fixture,
+    colorId,
+    titleTags = [],
+    followedPlayerNames = [],
+    followedTeamNames = [],
+    templateSettings = DEFAULT_CALENDAR_TEMPLATE_SETTINGS,
+  } = options;
 
-  const statusShort = fixture.fixture.status.short;
-  const isFinished =
-    FINISHED_STATUSES.has(statusShort) &&
-    fixture.goals.home !== null &&
-    fixture.goals.away !== null;
-
-  const baseTitle = isFinished
-    ? `${shortHome} ${fixture.goals.home}-${fixture.goals.away} ${shortAway}`
-    : `${shortHome} vs ${shortAway}`;
-
-  const cleanTags = titleTags.map((t) => t.trim()).filter(Boolean);
-  const summary =
-    cleanTags.length > 0
-      ? `[${cleanTags.join(" / ")}] ${baseTitle}`
-      : baseTitle;
+  const { summary, description } = renderCalendarText({
+    fixture,
+    titleTags,
+    followedPlayerNames,
+    followedTeamNames,
+    settings: templateSettings,
+  });
 
   const kickoffDate = new Date(fixture.fixture.date);
   const endDate = new Date(kickoffDate.getTime() + 2 * 60 * 60 * 1000);
-
-  const line1 = formatCompetitionRoundLine(fixture);
-  const line2 = formatBroadcastLine(fixture);
-  const description = `${line1}\n${line2}`;
 
   const isCustomColor = Boolean(
     colorId && colorId !== "default" && /^([1-9]|1[01])$/.test(colorId)
@@ -332,7 +215,6 @@ export function buildCalendarEventPayload(
   return {
     summary,
     description,
-    // 既存の予定に以前入っていた location（スタジアム名）も PATCH 時にクリアできるよう null 扱い
     location: null,
     colorId: isCustomColor ? colorId! : null,
     start: {
@@ -367,8 +249,78 @@ async function fetchWithRetry(
 }
 
 /**
+ * PitchSync カレンダー上の「開始時刻が現在時刻以降（今後の試合）」のイベントID一覧を取得
+ * （チェック解除時の差分削除で、過去の終了済み試合を確実に保護するため）
+ */
+export async function listFutureCalendarEventIds(
+  accessToken: string,
+  calendarId: string,
+  nowDate: Date = new Date()
+): Promise<Set<string>> {
+  const futureIds = new Set<string>();
+  const nowMs = nowDate.getTime();
+  const timeMinIso = nowDate.toISOString();
+  const encodedCalId = encodeURIComponent(calendarId);
+
+  let pageToken: string | undefined;
+
+  do {
+    const params = new URLSearchParams({
+      timeMin: timeMinIso,
+      singleEvents: "true",
+      maxResults: "2500",
+      fields: "nextPageToken,items(id,start)",
+    });
+    if (pageToken) {
+      params.set("pageToken", pageToken);
+    }
+
+    const res = await fetchWithRetry(
+      `${GOOGLE_CALENDAR_API}/calendars/${encodedCalId}/events?${params.toString()}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(
+        `Googleカレンダーの今後の予定一覧取得に失敗しました (${res.status}): ${errText.slice(0, 200)}`
+      );
+    }
+
+    const data = (await res.json()) as {
+      nextPageToken?: string;
+      items?: Array<{
+        id?: string;
+        start?: { dateTime?: string; date?: string };
+      }>;
+    };
+
+    for (const item of data.items ?? []) {
+      if (!item.id) continue;
+      const startStr = item.start?.dateTime ?? item.start?.date;
+      if (!startStr) continue;
+      const startMs = new Date(startStr).getTime();
+      // 開始時刻が現在時刻以降（まだ開始していない今後の試合のみ）を削除対象候補とする
+      if (Number.isFinite(startMs) && startMs >= nowMs) {
+        futureIds.add(item.id);
+      }
+    }
+
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+
+  return futureIds;
+}
+
+/**
  * 既存イベントがあれば PATCH 更新、なければ POST 新規作成して google_event_id を返す
- * - POST 時: colorId が null/未設定ならボディに含めない（location も含めない）
+ * - POST 時: colorId が null/未設定ならボディに含めない
  * - PATCH 時: colorId が null なら明示的に colorId: null を送信してカレンダー標準色へ戻す
  */
 export async function upsertCalendarEvent(
@@ -417,7 +369,6 @@ export async function upsertCalendarEvent(
     }
   }
 
-  // POST 新規作成時: colorId が標準（null/未設定）ならリクエストボディに colorId を含めない
   const createBody: Record<string, unknown> = {
     summary: payload.summary,
     description: payload.description,

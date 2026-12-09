@@ -1,14 +1,20 @@
 import { createAdminClient } from "./supabase/admin";
-import { getCurrentFootballSeason } from "./football";
+import {
+  getApiFootballCupFixtures,
+  getCurrentFootballSeason,
+  resolveApiFootballTeamId,
+} from "./football";
 import {
   getFootballDataTeamMatches,
   resolveFootballDataTeamId,
 } from "./football-data";
-import { decodeShowTitleTags, getClubShortCode } from "./master-data";
+import { decodeCalendarTemplateSettings } from "./calendar-template";
+import { getClubShortCode, shortenClubName } from "./master-data";
 import {
   buildCalendarEventPayload,
   deleteCalendarEvent,
   ensurePitchSyncCalendar,
+  listFutureCalendarEventIds,
   refreshGoogleAccessToken,
   upsertCalendarEvent,
 } from "./google-calendar";
@@ -22,11 +28,14 @@ import type {
 } from "./types";
 
 interface TrackedTeamMeta {
-  fdTeamId: number;
+  key: string;
+  fdTeamId: number | null;
+  apiTeamId: number | null;
   teamName: string;
   colorId: string;
   hasDirectTeamColor: boolean;
   tags: string[];
+  playerNames: string[];
 }
 
 // 公式に日時が確定した試合、および進行中・終了済み試合のみを登録・更新対象とする
@@ -46,16 +55,30 @@ function isCustomColor(colorId?: string | null): boolean {
   return Boolean(colorId && colorId !== "default");
 }
 
-function appendUniqueTag(tags: string[], tag: string): void {
-  const clean = tag.trim();
-  if (clean && !tags.includes(clean)) {
-    tags.push(clean);
+function appendUnique(list: string[], value: string): void {
+  const clean = value.trim();
+  if (clean && !list.includes(clean)) {
+    list.push(clean);
   }
 }
 
 /**
+ * Football-Data.org と API-Football の間で同一試合の重複登録を防ぐためのマッチキー
+ * （UTC日付 + ホーム短縮名 + アウェイ短縮名）
+ */
+function buildMatchDedupKey(fixture: ApiFootballFixture): string {
+  const utcDay = (fixture.fixture.date ?? "").slice(0, 10);
+  const home = shortenClubName(fixture.teams.home.name).toLowerCase();
+  const away = shortenClubName(fixture.teams.away.name).toLowerCase();
+  return `${utcDay}__${home}__${away}`;
+}
+
+/**
  * 指定ユーザーの Google カレンダー同期を実行するコアエンジン
- * （試合日程は football-data.org API v4 から取得）
+ * - リーグ戦・CL は football-data.org API v4 から取得
+ * - EL・UECL・各国国内カップ戦・スーパー杯は API-Football で補完取得
+ * - チェック解除された対象の「今後の試合予定」のみ差分削除（過去試合＆残存対象との対戦は保護）
+ * - ユーザーごとのカスタム文言テンプレートを反映（手動同期・毎朝4:00 Cron 共通）
  */
 export async function syncUserCalendar(
   userId: string
@@ -74,7 +97,9 @@ export async function syncUserCalendar(
     );
   }
 
-  const settings = settingsRow as UserSettings;
+  const settings = settingsRow as UserSettings & {
+    calendar_template?: unknown;
+  };
 
   if (!settings.google_refresh_token) {
     throw new Error(
@@ -82,7 +107,11 @@ export async function syncUserCalendar(
     );
   }
 
-  const showTitleTags = decodeShowTitleTags(settings.default_color_id);
+  const templateSettings = decodeCalendarTemplateSettings(
+    settings.default_color_id,
+    settings.calendar_template
+  );
+
   const favoriteTeams: FavoriteTeam[] = Array.isArray(settings.favorite_teams)
     ? settings.favorite_teams
     : [];
@@ -111,65 +140,64 @@ export async function syncUserCalendar(
   }
 
   const season = getCurrentFootballSeason();
+  const now = new Date();
 
-  if (favoriteTeams.length === 0 && favoritePlayers.length === 0) {
-    const syncedAt = new Date().toISOString();
-    await adminSupabase
-      .from("user_settings")
-      .update({ last_synced_at: syncedAt })
-      .eq("user_id", userId);
+  // 3. 既存の synced_events を取得（重複防止＆チェック解除時の差分削除に使用）
+  const { data: syncedRows } = await adminSupabase
+    .from("synced_events")
+    .select("id, user_id, fixture_id, google_event_id, updated_at")
+    .eq("user_id", userId);
 
-    return {
-      success: true,
-      calendarId,
-      season,
-      totalFixtures: 0,
-      created: 0,
-      updated: 0,
-      failed: 0,
-      syncedAt,
-      trackedTeamsCount: 0,
-      trackedPlayersCount: 0,
-      playerTransfersUpdated: [],
-      message:
-        "同期対象のクラブ・選手が登録されていません。クラブまたは選手を追加してから再度同期してください。",
-    };
+  const syncedRecords = (syncedRows ?? []) as SyncedEventRecord[];
+  const syncedMap = new Map<number, SyncedEventRecord>();
+  for (const row of syncedRecords) {
+    syncedMap.set(row.fixture_id, row);
   }
 
-  // 3. 対象クラブ・選手から football-data.org のチームIDとタグ（クラブ略称 / 選手日本語名）を収集
-  const trackedTeams = new Map<number, TrackedTeamMeta>();
+  // 4. 対象クラブ・選手から Football-Data ID および API-Football ID を解決
+  const trackedTeams = new Map<string, TrackedTeamMeta>();
   const unresolvedTeams: string[] = [];
 
   for (const team of favoriteTeams) {
     const fdTeamId =
       team.footballDataId ??
       (await resolveFootballDataTeamId(team.name, adminSupabase));
+    const apiTeamId = await resolveApiFootballTeamId(
+      team.name,
+      fdTeamId,
+      adminSupabase
+    );
 
-    if (!fdTeamId) {
+    if (!fdTeamId && !apiTeamId) {
       unresolvedTeams.push(team.jaName || team.name);
-      console.warn(
-        `[sync] football-data.org でクラブを特定できませんでした: ${team.name}`
-      );
+      console.warn(`[sync] クラブを特定できませんでした: ${team.name}`);
       continue;
     }
 
+    const key = fdTeamId ? `fd:${fdTeamId}` : `apifb:${apiTeamId}`;
     const clubTag = getClubShortCode(team.name, team.shortCode, fdTeamId);
     const teamColor = team.colorId || "default";
-    const existing = trackedTeams.get(fdTeamId);
+    const existing = trackedTeams.get(key);
 
     if (existing) {
-      appendUniqueTag(existing.tags, clubTag);
+      appendUnique(existing.tags, clubTag);
+      if (!existing.apiTeamId && apiTeamId) {
+        existing.apiTeamId = apiTeamId;
+      }
       if (!existing.hasDirectTeamColor && isCustomColor(teamColor)) {
         existing.colorId = teamColor;
         existing.hasDirectTeamColor = true;
       }
     } else {
-      trackedTeams.set(fdTeamId, {
+      trackedTeams.set(key, {
+        key,
         fdTeamId,
+        apiTeamId,
         teamName: team.name,
         colorId: teamColor,
         hasDirectTeamColor: isCustomColor(teamColor),
         tags: [clubTag],
+        playerNames: [],
       });
     }
   }
@@ -180,84 +208,85 @@ export async function syncUserCalendar(
       (player.teamName
         ? await resolveFootballDataTeamId(player.teamName, adminSupabase)
         : null);
+    const apiTeamId = player.teamName
+      ? await resolveApiFootballTeamId(
+          player.teamName,
+          fdTeamId,
+          adminSupabase
+        )
+      : null;
 
-    if (!fdTeamId) {
+    if (!fdTeamId && !apiTeamId) {
       unresolvedTeams.push(`${player.name} (${player.teamName})`);
       console.warn(
-        `[sync] football-data.org で選手の所属クラブを特定できませんでした: ${player.name} / ${player.teamName}`
+        `[sync] 選手の所属クラブを特定できませんでした: ${player.name} / ${player.teamName}`
       );
       continue;
     }
 
+    const key = fdTeamId ? `fd:${fdTeamId}` : `apifb:${apiTeamId}`;
     const playerTag = player.name.trim();
     const playerColor = player.colorId || "default";
-    const existing = trackedTeams.get(fdTeamId);
+    const existing = trackedTeams.get(key);
 
     if (existing) {
-      appendUniqueTag(existing.tags, playerTag);
+      appendUnique(existing.tags, playerTag);
+      appendUnique(existing.playerNames, playerTag);
+      if (!existing.apiTeamId && apiTeamId) {
+        existing.apiTeamId = apiTeamId;
+      }
       if (!isCustomColor(existing.colorId) && isCustomColor(playerColor)) {
         existing.colorId = playerColor;
       }
     } else {
-      trackedTeams.set(fdTeamId, {
+      trackedTeams.set(key, {
+        key,
         fdTeamId,
+        apiTeamId,
         teamName: player.teamName,
         colorId: playerColor,
         hasDirectTeamColor: false,
         tags: playerTag ? [playerTag] : [],
+        playerNames: playerTag ? [playerTag] : [],
       });
     }
   }
 
-  if (trackedTeams.size === 0) {
-    const syncedAt = new Date().toISOString();
-    await adminSupabase
-      .from("user_settings")
-      .update({ last_synced_at: syncedAt })
-      .eq("user_id", userId);
-
-    return {
-      success: true,
-      calendarId,
-      season,
-      totalFixtures: 0,
-      created: 0,
-      updated: 0,
-      failed: 0,
-      syncedAt,
-      trackedTeamsCount: favoriteTeams.length,
-      trackedPlayersCount: favoritePlayers.length,
-      playerTransfersUpdated: [],
-      message:
-        unresolvedTeams.length > 0
-          ? `対象クラブ（${unresolvedTeams.join(", ")}）が football-data.org で見つかりませんでした。`
-          : "同期対象の試合が見つかりませんでした。",
-    };
+  // 5. 各追跡クラブの全公式戦を取得（Football-Data.org ＋ API-Football カップ戦/EL補完）
+  interface MergedFixtureEntry {
+    fixture: ApiFootballFixture;
+    colorId: string;
+    hasDirectTeamColor: boolean;
+    tags: string[];
+    playerNames: string[];
+    followedTeamNames: string[];
   }
 
-  // 4. ユニークな football-data.org チームID ごとに試合一覧を取得し、同一 fixture_id のタグを "/" 結合用にマージ
-  const fixtureMap = new Map<
-    number,
-    {
-      fixture: ApiFootballFixture;
-      colorId: string;
-      hasDirectTeamColor: boolean;
-      tags: string[];
-    }
-  >();
+  const fixtureMap = new Map<number, MergedFixtureEntry>();
+  const dedupKeyToFixtureId = new Map<string, number>();
 
-  for (const [fdTeamId, meta] of trackedTeams.entries()) {
-    const fixtures = await getFootballDataTeamMatches(
-      fdTeamId,
-      season,
-      adminSupabase
-    );
-    for (const fixture of fixtures) {
-      const fixtureId = fixture.fixture.id;
-      const existing = fixtureMap.get(fixtureId);
+  const mergeFixture = (fixture: ApiFootballFixture, meta: TrackedTeamMeta) => {
+    const dedupKey = buildMatchDedupKey(fixture);
+    const existingFixtureId =
+      fixtureMap.has(fixture.fixture.id)
+        ? fixture.fixture.id
+        : dedupKeyToFixtureId.get(dedupKey);
+
+    if (existingFixtureId !== undefined) {
+      const existing = fixtureMap.get(existingFixtureId);
       if (existing) {
-        for (const tag of meta.tags) {
-          appendUniqueTag(existing.tags, tag);
+        for (const tag of meta.tags) appendUnique(existing.tags, tag);
+        for (const p of meta.playerNames) appendUnique(existing.playerNames, p);
+        appendUnique(existing.followedTeamNames, meta.teamName);
+        // 会場情報が片方にしか無い場合は補完
+        if (!existing.fixture.fixture.venue?.name && fixture.fixture.venue?.name) {
+          existing.fixture = {
+            ...existing.fixture,
+            fixture: {
+              ...existing.fixture.fixture,
+              venue: fixture.fixture.venue,
+            },
+          };
         }
         if (
           (!isCustomColor(existing.colorId) && isCustomColor(meta.colorId)) ||
@@ -268,29 +297,58 @@ export async function syncUserCalendar(
           existing.colorId = meta.colorId;
           existing.hasDirectTeamColor = meta.hasDirectTeamColor;
         }
-      } else {
-        fixtureMap.set(fixtureId, {
-          fixture,
-          colorId: meta.colorId,
-          hasDirectTeamColor: meta.hasDirectTeamColor,
-          tags: [...meta.tags],
-        });
+        return;
+      }
+    }
+
+    fixtureMap.set(fixture.fixture.id, {
+      fixture,
+      colorId: meta.colorId,
+      hasDirectTeamColor: meta.hasDirectTeamColor,
+      tags: [...meta.tags],
+      playerNames: [...meta.playerNames],
+      followedTeamNames: [meta.teamName],
+    });
+    dedupKeyToFixtureId.set(dedupKey, fixture.fixture.id);
+  };
+
+  for (const meta of trackedTeams.values()) {
+    let fdFixtures: ApiFootballFixture[] = [];
+    if (meta.fdTeamId) {
+      try {
+        fdFixtures = await getFootballDataTeamMatches(
+          meta.fdTeamId,
+          season,
+          adminSupabase
+        );
+      } catch (err) {
+        console.warn(
+          `[sync] football-data.org 取得エラー (${meta.teamName}):`,
+          err
+        );
+      }
+    }
+
+    for (const f of fdFixtures) {
+      mergeFixture(f, meta);
+    }
+
+    // API-Football による EL / UECL / 各国国内カップ戦・スーパー杯の補完取得
+    if (meta.apiTeamId) {
+      const includeAllOfficial = fdFixtures.length === 0;
+      const cupFixtures = await getApiFootballCupFixtures(
+        meta.apiTeamId,
+        season,
+        includeAllOfficial,
+        adminSupabase
+      );
+      for (const f of cupFixtures) {
+        mergeFixture(f, meta);
       }
     }
   }
 
-  // 5. 既存の synced_events を取得して重複防止マップを作成
-  const { data: syncedRows } = await adminSupabase
-    .from("synced_events")
-    .select("id, user_id, fixture_id, google_event_id, updated_at")
-    .eq("user_id", userId);
-
-  const syncedMap = new Map<number, SyncedEventRecord>();
-  for (const row of (syncedRows ?? []) as SyncedEventRecord[]) {
-    syncedMap.set(row.fixture_id, row);
-  }
-
-  // 6. 確定試合のみ Google カレンダーへ登録・更新し、仮日程(SCHEDULED等)の既存予定は掃除する
+  // 6. 確定試合（登録・更新対象）と削除対象（チェック解除された今後の予定 ＋ 仮日程）を算出
   const allEntries = Array.from(fixtureMap.values()).sort(
     (a, b) => a.fixture.fixture.timestamp - b.fixture.fixture.timestamp
   );
@@ -298,10 +356,47 @@ export async function syncUserCalendar(
   const confirmedEntries = allEntries.filter((e) =>
     isSyncAllowedStatus(e.fixture)
   );
-  const cleanupEntries = allEntries.filter(
-    (e) =>
-      !isSyncAllowedStatus(e.fixture) && syncedMap.has(e.fixture.fixture.id)
+  const confirmedFixtureIds = new Set<number>(
+    confirmedEntries.map((e) => e.fixture.fixture.id)
   );
+  const unconfirmedFixtureIds = new Set<number>(
+    allEntries
+      .filter((e) => !isSyncAllowedStatus(e.fixture))
+      .map((e) => e.fixture.fixture.id)
+  );
+
+  // チェック解除された対象、または今回対象外になった synced_events があるか確認
+  const orphanSyncedRecords = syncedRecords.filter(
+    (row) => !confirmedFixtureIds.has(row.fixture_id)
+  );
+
+  let recordsToDelete: SyncedEventRecord[] = [];
+  if (orphanSyncedRecords.length > 0) {
+    // Googleカレンダー上で「現在時刻以降の今後の予定」のイベントID一覧を1回だけ取得
+    let futureEventIds: Set<string>;
+    try {
+      futureEventIds = await listFutureCalendarEventIds(
+        accessToken,
+        calendarId,
+        now
+      );
+    } catch (err) {
+      console.warn(
+        "[sync] 今後の予定一覧取得に失敗したため、未定日程のみ掃除します:",
+        err
+      );
+      futureEventIds = new Set<string>();
+    }
+
+    recordsToDelete = orphanSyncedRecords.filter((row) => {
+      // 1. 今回 SCHEDULED / POSTPONED / CANCELLED になった仮日程は掃除対象
+      if (unconfirmedFixtureIds.has(row.fixture_id)) {
+        return true;
+      }
+      // 2. チェック解除された対象の試合は「現在時刻以降の今後の予定」のみ削除（過去の試合は残す）
+      return futureEventIds.has(row.google_event_id);
+    });
+  }
 
   let created = 0;
   let updated = 0;
@@ -310,35 +405,34 @@ export async function syncUserCalendar(
 
   const CONCURRENCY = 4;
 
-  // 6-a. 既存の仮日程（SCHEDULED / POSTPONED / CANCELLED 等）をカレンダーと synced_events から削除
-  for (let i = 0; i < cleanupEntries.length; i += CONCURRENCY) {
-    const batch = cleanupEntries.slice(i, i + CONCURRENCY);
+  // 6-a. 差分削除（チェック解除された今後の試合予定 ＆ 仮日程）
+  for (let i = 0; i < recordsToDelete.length; i += CONCURRENCY) {
+    const batch = recordsToDelete.slice(i, i + CONCURRENCY);
     await Promise.all(
-      batch.map(async (entry) => {
-        const fixtureId = entry.fixture.fixture.id;
-        const existingSync = syncedMap.get(fixtureId);
-        if (!existingSync) return;
-
+      batch.map(async (record) => {
         try {
           await deleteCalendarEvent(
             accessToken,
             calendarId,
-            existingSync.google_event_id
+            record.google_event_id
           );
           await adminSupabase
             .from("synced_events")
             .delete()
-            .eq("id", existingSync.id);
+            .eq("id", record.id);
           deleted += 1;
         } catch (err) {
           failed += 1;
-          console.error(`[sync] 仮日程 fixture ${fixtureId} 削除エラー:`, err);
+          console.error(
+            `[sync] 差分削除エラー (fixture=${record.fixture_id}):`,
+            err
+          );
         }
       })
     );
   }
 
-  // 6-b. 確定試合（TIMED / IN_PLAY / PAUSED / FINISHED）のみ登録・PATCH更新
+  // 6-b. 確定試合（TIMED / IN_PLAY / PAUSED / FINISHED）の登録・PATCH更新
   for (let i = 0; i < confirmedEntries.length; i += CONCURRENCY) {
     const batch = confirmedEntries.slice(i, i + CONCURRENCY);
     await Promise.all(
@@ -347,11 +441,14 @@ export async function syncUserCalendar(
         const existingSync = syncedMap.get(fixtureId);
 
         try {
-          const payload = buildCalendarEventPayload(
-            entry.fixture,
-            entry.colorId,
-            showTitleTags ? entry.tags : []
-          );
+          const payload = buildCalendarEventPayload({
+            fixture: entry.fixture,
+            colorId: entry.colorId,
+            titleTags: entry.tags,
+            followedPlayerNames: entry.playerNames,
+            followedTeamNames: entry.followedTeamNames,
+            templateSettings,
+          });
 
           const result = await upsertCalendarEvent(
             accessToken,
@@ -399,6 +496,20 @@ export async function syncUserCalendar(
     .update({ last_synced_at: syncedAt })
     .eq("user_id", userId);
 
+  const summaryCountsText = `${created}件追加 / ${updated}件更新 / ${deleted}件削除${
+    failed > 0 ? ` / ${failed}件失敗` : ""
+  }`;
+
+  let message: string | undefined;
+  if (favoriteTeams.length === 0 && favoritePlayers.length === 0) {
+    message =
+      deleted > 0
+        ? `同期完了（${summaryCountsText}）。チェックが外れた今後の試合予定を削除しました（過去の試合は保持されています）。`
+        : "同期対象のクラブ・選手が登録されていません（0件追加 / 0件更新 / 0件削除）。";
+  } else if (unresolvedTeams.length > 0) {
+    message = `${summaryCountsText}（※一部未対応クラブ: ${unresolvedTeams.join(", ")}）`;
+  }
+
   return {
     success: true,
     calendarId,
@@ -412,11 +523,6 @@ export async function syncUserCalendar(
     trackedTeamsCount: favoriteTeams.length,
     trackedPlayersCount: favoritePlayers.length,
     playerTransfersUpdated: [],
-    message:
-      unresolvedTeams.length > 0 && confirmedEntries.length > 0
-        ? `確定済みの全 ${confirmedEntries.length} 試合を同期しました（新規: ${created}件 / 更新: ${updated}件${
-            deleted > 0 ? ` / 未定日程削除: ${deleted}件` : ""
-          }）。※一部未対応クラブ: ${unresolvedTeams.join(", ")}`
-        : undefined,
+    message,
   };
 }

@@ -13,9 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: "PitchSync",
   title: "PitchSync | 欧州サッカー日程をGoogleカレンダーへ全自動同期",
   description:
     "推しクラブ・日本人選手の欧州サッカー全大会（リーグ戦・CL・EL・ECL・カップ戦）の試合日程を、日本時間・配信先情報・スコア付きでGoogleカレンダーへ全自動同期。",
+  appleWebApp: {
+    capable: true,
+    title: "PitchSync",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

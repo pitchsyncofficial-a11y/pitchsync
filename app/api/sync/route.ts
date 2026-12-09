@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { encodeShowTitleTags } from "@/lib/master-data";
+import {
+  DEFAULT_DESCRIPTION_TEMPLATE,
+  DEFAULT_TITLE_TEMPLATE,
+  encodeCalendarTemplateSettings,
+} from "@/lib/calendar-template";
 import { syncUserCalendar } from "@/lib/sync-engine";
 import type { FavoritePlayer, FavoriteTeam } from "@/lib/types";
 
@@ -19,11 +23,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    // リクエストボディに設定が含まれていれば同期前に保存
     let body: {
       favorite_teams?: FavoriteTeam[];
       favorite_players?: FavoritePlayer[];
       show_title_tags?: boolean;
+      title_template?: string;
+      description_template?: string;
       default_color_id?: string;
     } | null = null;
 
@@ -48,10 +53,27 @@ export async function POST(request: Request) {
       if (Array.isArray(body.favorite_players)) {
         upsertPayload.favorite_players = body.favorite_players;
       }
-      if (typeof body.show_title_tags === "boolean") {
-        upsertPayload.default_color_id = encodeShowTitleTags(
-          body.show_title_tags
-        );
+
+      const hasTemplatePayload =
+        typeof body.show_title_tags === "boolean" ||
+        typeof body.title_template === "string" ||
+        typeof body.description_template === "string";
+
+      if (hasTemplatePayload) {
+        upsertPayload.default_color_id = encodeCalendarTemplateSettings({
+          showTitleTags:
+            typeof body.show_title_tags === "boolean"
+              ? body.show_title_tags
+              : true,
+          titleTemplate:
+            typeof body.title_template === "string"
+              ? body.title_template
+              : DEFAULT_TITLE_TEMPLATE,
+          descriptionTemplate:
+            typeof body.description_template === "string"
+              ? body.description_template
+              : DEFAULT_DESCRIPTION_TEMPLATE,
+        });
       } else if (
         typeof body.default_color_id === "string" &&
         body.default_color_id
