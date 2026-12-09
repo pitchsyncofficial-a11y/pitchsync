@@ -25,6 +25,7 @@ import {
   type MasterJapanesePlayer,
   type PlayerLeagueCode,
 } from "@/lib/master-data";
+import type { BroadcastBrandKey } from "@/lib/broadcast-links";
 import type { UpcomingMatchItem } from "@/app/api/football/upcoming/route";
 import type {
   FavoritePlayer,
@@ -253,6 +254,25 @@ function isMasterPlayerSelected(
       p.name === player.name ||
       (p.enName && p.enName.toLowerCase() === player.enName.toLowerCase())
   );
+}
+
+function getBroadcastButtonStyle(brand: BroadcastBrandKey): string {
+  switch (brand) {
+    case "unext":
+      return "border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25";
+    case "wowow":
+      return "border-indigo-400/40 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25";
+    case "lemino":
+      return "border-lime-400/40 bg-lime-500/15 text-lime-200 hover:bg-lime-500/25";
+    case "dazn":
+      return "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25";
+    case "gaora":
+      return "border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25";
+    case "abema":
+      return "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25";
+    default:
+      return "border-white/15 bg-white/10 text-slate-200 hover:bg-white/15";
+  }
 }
 
 function getPositionBadgeStyle(
@@ -1430,15 +1450,38 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                                 </div>
                               </div>
 
-                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                                <span>
-                                  {m.competition}
-                                  {m.round ? ` ${m.round}` : ""}
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-2 text-[11px] text-slate-400">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="font-medium text-slate-300">
+                                    {m.competition}
+                                    {m.round ? ` ${m.round}` : ""}
+                                  </span>
+                                  <span className="text-slate-600">•</span>
+                                  <span className="inline-flex items-center gap-1 text-slate-400">
+                                    <Tv className="h-3 w-3 text-slate-500" />
+                                    {m.broadcast}
+                                  </span>
                                 </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <Tv className="h-3 w-3 text-slate-500" />
-                                  {m.broadcast}
-                                </span>
+
+                                {m.broadcastLinks &&
+                                  m.broadcastLinks.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {m.broadcastLinks.map((link) => (
+                                        <a
+                                          key={`${m.id}-${link.label}`}
+                                          href={link.url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold transition ${getBroadcastButtonStyle(
+                                            link.brand
+                                          )}`}
+                                        >
+                                          <span>{link.label}で視聴</span>
+                                          <ExternalLink className="h-2.5 w-2.5" />
+                                        </a>
+                                      ))}
+                                    </div>
+                                  )}
                               </div>
                             </div>
                           </div>
@@ -1511,8 +1554,29 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                               />
                             </div>
                           </div>
+                          {m.broadcastLinks && m.broadcastLinks.length > 0 && (
+                            <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-white/5 pt-2">
+                              {m.broadcastLinks.map((link) => (
+                                <a
+                                  key={`${m.id}-recent-${link.label}`}
+                                  href={link.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${getBroadcastButtonStyle(
+                                    link.brand
+                                  )}`}
+                                >
+                                  <span>{link.label}</span>
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       ))}
+                      <p className="pt-1 text-right text-[10px] text-slate-500">
+                        ※配信状況は変更される場合があります
+                      </p>
                     </div>
                   )}
                 </section>

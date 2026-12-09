@@ -11,7 +11,10 @@ import {
   resolveFootballDataTeamId,
 } from "@/lib/football-data";
 import {
-  formatBroadcastLabelJa,
+  getBroadcastInfo,
+  type BroadcastServiceLink,
+} from "@/lib/broadcast-links";
+import {
   formatCompetitionNameJa,
   formatRoundLabelJa,
 } from "@/lib/calendar-template";
@@ -40,6 +43,7 @@ export interface UpcomingMatchItem {
   competition: string;
   round: string;
   broadcast: string;
+  broadcastLinks: BroadcastServiceLink[];
   tags: string[];
   colorId: string;
 }
@@ -209,23 +213,31 @@ export async function GET() {
 
     const nowSec = Math.floor(Date.now() / 1000);
     const allItems: UpcomingMatchItem[] = Array.from(merged.values()).map(
-      ({ fixture, tags, colorId }) => ({
-        id: fixture.fixture.id,
-        date: fixture.fixture.date,
-        timestamp: fixture.fixture.timestamp,
-        homeName: shortenClubName(fixture.teams.home.name),
-        awayName: shortenClubName(fixture.teams.away.name),
-        homeLogo: fixture.teams.home.logo,
-        awayLogo: fixture.teams.away.logo,
-        homeGoals: fixture.goals.home,
-        awayGoals: fixture.goals.away,
-        status: (fixture.fixture.status.rawStatus ?? "TIMED").toUpperCase(),
-        competition: formatCompetitionNameJa(fixture),
-        round: formatRoundLabelJa(fixture),
-        broadcast: formatBroadcastLabelJa(fixture),
-        tags,
-        colorId,
-      })
+      ({ fixture, tags, colorId }) => {
+        const broadcastInfo = getBroadcastInfo(
+          fixture.league.id,
+          fixture.league.name,
+          fixture.league.code ?? fixture.league.country
+        );
+        return {
+          id: fixture.fixture.id,
+          date: fixture.fixture.date,
+          timestamp: fixture.fixture.timestamp,
+          homeName: shortenClubName(fixture.teams.home.name),
+          awayName: shortenClubName(fixture.teams.away.name),
+          homeLogo: fixture.teams.home.logo,
+          awayLogo: fixture.teams.away.logo,
+          homeGoals: fixture.goals.home,
+          awayGoals: fixture.goals.away,
+          status: (fixture.fixture.status.rawStatus ?? "TIMED").toUpperCase(),
+          competition: formatCompetitionNameJa(fixture),
+          round: formatRoundLabelJa(fixture),
+          broadcast: broadcastInfo.serviceName,
+          broadcastLinks: broadcastInfo.links,
+          tags,
+          colorId,
+        };
+      }
     );
 
     const upcoming = allItems

@@ -1,3 +1,4 @@
+import { getBroadcastInfo } from "./broadcast-links";
 import { shortenClubName } from "./master-data";
 import type { ApiFootballFixture } from "./types";
 
@@ -433,92 +434,12 @@ export function formatRoundLabelJa(fixture: ApiFootballFixture): string {
 }
 
 export function formatBroadcastLabelJa(fixture: ApiFootballFixture): string {
-  const id = fixture.league.id;
-  const code = (
-    fixture.league.code ??
-    fixture.league.country ??
-    ""
-  ).toUpperCase();
-  const lower = (fixture.league.name ?? "").toLowerCase();
-
-  // 日本代表・国際大会の配信先目安
-  if (
-    id === 30 ||
-    (lower.includes("world cup") && lower.includes("qualification"))
-  ) {
-    return "配信: DAZN / 地上波 等";
-  }
-  if (
-    code === "WC" ||
-    id === 2000 ||
-    id === 1 ||
-    lower === "world cup" ||
-    lower === "fifa world cup"
-  ) {
-    return "配信: ABEMA / NHK / 地上波 等";
-  }
-  if (id === 7 || lower.includes("asian cup")) {
-    return "配信: DAZN 等";
-  }
-  if (id === 10 || lower.includes("friendl") || lower.includes("kirin")) {
-    return "配信: 地上波 / DAZN / TVer 等";
-  }
-
-  // UEFA 主催大会 (CL / EL / UECL / スーパー杯)
-  if (
-    ["CL", "EL", "ECL", "UECL"].includes(code) ||
-    [2001, 2146, 2154, 2, 3, 848, 531].includes(id) ||
-    lower.includes("champions league") ||
-    lower.includes("europa league") ||
-    lower.includes("conference league") ||
-    lower.includes("uefa super cup")
-  ) {
-    return "配信: WOWOW";
-  }
-
-  // イングランド・スペインカップ系（U-NEXT系）
-  if (
-    code === "PL" ||
-    [2021, 39, 45, 528, 143, 556].includes(id) ||
-    lower === "premier league" ||
-    lower.includes("fa cup") ||
-    lower.includes("community shield") ||
-    lower.includes("copa del rey") ||
-    lower.includes("supercopa de espana")
-  ) {
-    return "配信: U-NEXT";
-  }
-
-  // ブンデスリーガ系
-  if (
-    code === "BL1" ||
-    [2002, 78, 529].includes(id) ||
-    lower === "bundesliga" ||
-    lower.includes("dfl-supercup")
-  ) {
-    return "配信: スカパー！ / DAZN";
-  }
-
-  // セリエA・ラ・リーガ・リーグアン・イタリア/フランス/ドイツ/イングランドカップ系（DAZN）
-  if (
-    ["SA", "PD", "FL1"].includes(code) ||
-    [2019, 2014, 2015, 135, 137, 547, 140, 61, 66, 526, 48, 81].includes(id) ||
-    lower === "serie a" ||
-    lower === "primera division" ||
-    lower === "la liga" ||
-    lower === "ligue 1" ||
-    lower.includes("coppa italia") ||
-    lower.includes("supercoppa") ||
-    lower.includes("coupe de france") ||
-    lower.includes("efl cup") ||
-    lower.includes("carabao") ||
-    lower.includes("dfb pokal") ||
-    lower.includes("dfb-pokal")
-  ) {
-    return "配信: DAZN";
-  }
-
-  return "配信: 各配信サービス";
+  const info = getBroadcastInfo(
+    fixture.league.id,
+    fixture.league.name,
+    fixture.league.code ?? fixture.league.country
+  );
+  return info.calendarBlock;
 }
 
 // =========================================================
@@ -643,12 +564,12 @@ export function renderCalendarText(ctx: TemplateRenderContext): {
       ? `${shortHome} ${scoreText} ${shortAway}`
       : `${shortHome} vs ${shortAway}`);
 
-  const description = applyPlaceholders(
-    descTpl,
-    replacements,
-    false,
-    ""
-  );
+  let description = applyPlaceholders(descTpl, replacements, false, "");
+
+  // カスタムメモ欄に {broadcast} タグが含まれない場合でも、配信・視聴リンク情報を末尾へ自動挿入
+  if (broadcast && !description.includes("📺 配信・視聴先：")) {
+    description = description ? `${description}\n\n${broadcast}` : broadcast;
+  }
 
   return { summary, description };
 }
