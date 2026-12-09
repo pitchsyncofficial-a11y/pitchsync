@@ -321,14 +321,24 @@ async function HomeSessionGate() {
 
       {/* フッター */}
       <footer className="relative z-10 border-t border-white/10 bg-[#050810]/92 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-slate-500 sm:flex-row sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6">
           <p className="font-semibold text-slate-400">
             PitchSync — European Football Calendar Sync
           </p>
-          <p>
-            Powered by Next.js, Supabase, Football-Data, API-Football &amp;
-            Google Calendar API
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <Link
+              href="/privacy"
+              className="text-slate-300 transition hover:text-emerald-400 hover:underline"
+            >
+              プライバシーポリシー
+            </Link>
+            <Link
+              href="/terms"
+              className="text-slate-300 transition hover:text-emerald-400 hover:underline"
+            >
+              利用規約
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

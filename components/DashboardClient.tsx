@@ -2500,6 +2500,23 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                 </div>
               </div>
             </section>
+
+            {/* フッターリンク（プライバシーポリシー・利用規約） */}
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 py-2 text-xs text-slate-400">
+              <Link
+                href="/privacy"
+                className="transition hover:text-emerald-300 hover:underline"
+              >
+                プライバシーポリシー
+              </Link>
+              <span className="text-slate-600">•</span>
+              <Link
+                href="/terms"
+                className="transition hover:text-emerald-300 hover:underline"
+              >
+                利用規約
+              </Link>
+            </div>
           </div>
         )}
       </main>
