@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GoogleLoginButton } from "@/components/GoogleLoginButton";
 import { AuthErrorBanner } from "@/components/AuthErrorBanner";
 import { SplashScreen } from "@/components/SplashScreen";
+import { OAuthWarningAccordion } from "@/components/OAuthWarningAccordion";
 import { CountryFlag } from "@/components/CountryFlag";
 import { GUIDES_LIST } from "@/lib/guides-data";
 import {
@@ -254,6 +255,7 @@ async function HomeSessionGate() {
 
               <div className="mt-8">
                 <GoogleLoginButton label="Googleでログインして始める" size="lg" />
+                <OAuthWarningAccordion />
               </div>
 
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400">
