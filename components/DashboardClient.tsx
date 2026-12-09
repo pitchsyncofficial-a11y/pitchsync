@@ -931,9 +931,14 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
       <header className="sticky top-0 z-30 w-full max-w-full overflow-hidden border-b border-white/10 bg-[#060913]/82 pt-[env(safe-area-inset-top)] backdrop-blur-2xl">
         <div className="mx-auto flex h-14 w-full max-w-6xl min-w-0 items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/20">
-              <Calendar className="h-4 w-4 stroke-[2.5]" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/pitchsync-logo.png"
+              alt="PitchSync"
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-xl object-cover ring-1 ring-emerald-400/40 shadow-lg shadow-emerald-500/20"
+            />
             <div className="flex items-center gap-2">
               <span className="text-base font-bold tracking-tight text-white sm:text-lg">
                 Pitch<span className="text-emerald-400">Sync</span>

@@ -6,7 +6,6 @@ import { GoogleLoginButton } from "@/components/GoogleLoginButton";
 import { AuthErrorBanner } from "@/components/AuthErrorBanner";
 import { SplashScreen } from "@/components/SplashScreen";
 import {
-  Calendar,
   Palette,
   RefreshCw,
   ShieldCheck,
@@ -96,9 +95,14 @@ async function HomeSessionGate() {
       <header className="relative z-20 border-b border-white/10 bg-[#060913]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-lg shadow-emerald-500/25">
-              <Calendar className="h-5 w-5 stroke-[2.4]" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/pitchsync-logo.png"
+              alt="PitchSync"
+              width={38}
+              height={38}
+              className="h-9 w-9 rounded-xl object-cover ring-1 ring-emerald-400/40 shadow-lg shadow-emerald-500/25"
+            />
             <div>
               <span className="text-lg font-bold tracking-tight text-white">
                 Pitch<span className="text-emerald-400">Sync</span>

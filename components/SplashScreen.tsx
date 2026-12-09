@@ -9,57 +9,16 @@ export function SplashScreen() {
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/20 blur-[100px]" />
 
       <div className="relative z-10 flex w-full max-w-sm flex-col items-center text-center">
-        {/* PitchSync ロゴアイコン（発光アクセント付き） */}
-        <div className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-[22px] border border-emerald-400/40 bg-gradient-to-br from-[#061c18] via-[#06382b] to-[#040a10] shadow-[0_0_45px_-6px_rgba(16,185,129,0.65)] backdrop-blur-xl">
-          <svg
-            width="54"
-            height="54"
-            viewBox="0 0 142 142"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <rect
-              x="13"
-              y="22"
-              width="116"
-              height="98"
-              rx="14"
-              stroke="#34d399"
-              strokeWidth="4"
-              fill="rgba(16, 185, 129, 0.14)"
-            />
-            <line
-              x1="71"
-              y1="22"
-              x2="71"
-              y2="120"
-              stroke="#10b981"
-              strokeOpacity="0.85"
-              strokeWidth="3.2"
-            />
-            <path
-              d="M13 48H31C33.2 48 35 49.8 35 52V90C35 92.2 33.2 94 31 94H13"
-              stroke="#34d399"
-              strokeOpacity="0.7"
-              strokeWidth="3"
-            />
-            <path
-              d="M129 48H111C108.8 48 107 49.8 107 52V90C107 92.2 108.8 94 111 94H129"
-              stroke="#34d399"
-              strokeOpacity="0.7"
-              strokeWidth="3"
-            />
-            <circle
-              cx="71"
-              cy="71"
-              r="21"
-              stroke="#34d399"
-              strokeWidth="3.6"
-              fill="rgba(4, 12, 16, 0.72)"
-            />
-            <circle cx="71" cy="71" r="5.5" fill="#6ee7b7" />
-          </svg>
+        {/* PitchSync 公式ロゴアイコン（発光アクセント付き） */}
+        <div className="relative mb-6 overflow-hidden rounded-[24px] ring-1 ring-emerald-400/45 shadow-[0_0_48px_-4px_rgba(16,185,129,0.7)]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/pitchsync-logo.png"
+            alt="PitchSync"
+            width={96}
+            height={96}
+            className="h-24 w-24 object-cover"
+          />
         </div>
 
         {/* ブランドタイトル */}
