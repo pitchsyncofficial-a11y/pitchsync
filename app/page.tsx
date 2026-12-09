@@ -92,7 +92,7 @@ async function HomeSessionGate() {
   return (
     <div className="relative min-h-screen w-full max-w-full flex flex-col overflow-x-hidden bg-transparent">
       {/* ヘッダー */}
-      <header className="relative z-20 border-b border-white/10 bg-[#060913]/72 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <header className="relative z-20 border-b border-white/10 bg-[#060913]/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -168,7 +168,7 @@ async function HomeSessionGate() {
 
             {/* カレンダープレビューカード */}
             <div className="lg:col-span-5">
-              <div className="relative rounded-2xl border border-white/12 bg-slate-900/75 p-5 shadow-2xl shadow-black/60 backdrop-blur-xl">
+              <div className="relative rounded-2xl border border-white/12 bg-slate-900/88 p-5 shadow-2xl shadow-black/60">
                 <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -232,7 +232,7 @@ async function HomeSessionGate() {
         </section>
 
         {/* 特徴グリッド */}
-        <section className="border-t border-white/10 bg-slate-950/55 py-16 backdrop-blur-md sm:py-20">
+        <section className="border-t border-white/10 bg-slate-950/75 py-16 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-12 max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
@@ -249,7 +249,7 @@ async function HomeSessionGate() {
                 return (
                   <div
                     key={feature.title}
-                    className="rounded-2xl border border-white/10 bg-slate-900/65 p-6 backdrop-blur-xl transition hover:border-emerald-500/30 hover:bg-slate-900/90"
+                    className="rounded-2xl border border-white/10 bg-slate-900/88 p-6 transition hover:border-emerald-500/30 hover:bg-slate-900"
                   >
                     <div
                       className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border bg-gradient-to-br ${feature.accent}`}
@@ -271,7 +271,7 @@ async function HomeSessionGate() {
 
         {/* 3ステップガイド */}
         <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-          <div className="rounded-3xl border border-white/10 bg-slate-900/75 p-8 backdrop-blur-xl sm:p-10">
+          <div className="rounded-3xl border border-white/10 bg-slate-900/88 p-8 sm:p-10">
             <div className="mb-8 text-center">
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
                 HOW IT WORKS
@@ -320,7 +320,7 @@ async function HomeSessionGate() {
       </main>
 
       {/* フッター */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#050810]/85 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))] backdrop-blur-xl">
+      <footer className="relative z-10 border-t border-white/10 bg-[#050810]/92 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-slate-500 sm:flex-row sm:px-6">
           <p className="font-semibold text-slate-400">
             PitchSync — European Football Calendar Sync

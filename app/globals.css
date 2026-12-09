@@ -16,6 +16,15 @@ html {
   color-scheme: dark;
 }
 
+/* iOS Safari / PWA で入力欄タップ時の自動ズームを防止 */
+@media screen and (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 body {
   background-color: #060913;
   color: #f1f5f9;

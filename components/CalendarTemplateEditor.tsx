@@ -212,7 +212,7 @@ export function CalendarTemplateEditor({
   };
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl">
+    <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/90">
       {/* ヘッダートグルボタン */}
       <button
         type="button"
@@ -316,7 +316,7 @@ export function CalendarTemplateEditor({
                   onFocus={() => setActiveField("title")}
                   onChange={(e) => onChangeTitle(e.target.value)}
                   placeholder={DEFAULT_TITLE_TEMPLATE}
-                  className="w-full rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  className="w-full rounded-xl border border-white/10 bg-slate-950/95 px-3 py-2 font-mono text-base text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:text-xs"
                 />
               </div>
 
@@ -338,7 +338,7 @@ export function CalendarTemplateEditor({
                   onFocus={() => setActiveField("description")}
                   onChange={(e) => onChangeDescription(e.target.value)}
                   placeholder={DEFAULT_DESCRIPTION_TEMPLATE}
-                  className="w-full resize-y rounded-xl border border-white/10 bg-slate-900/95 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  className="w-full resize-y rounded-xl border border-white/10 bg-slate-950/95 px-3 py-2 font-mono text-base text-white placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:text-xs"
                 />
               </div>
             </div>
