@@ -1,10 +1,21 @@
 import { shortenClubName } from "./master-data";
 import type { ApiFootballFixture } from "./types";
 
+export type ReminderMinutes = 15 | 30 | 60 | null;
+
 export interface CalendarTemplateSettings {
   showTitleTags: boolean;
   titleTemplate: string;
   descriptionTemplate: string;
+  reminderMinutes: ReminderMinutes;
+}
+
+export function normalizeReminderMinutes(value: unknown): ReminderMinutes {
+  const num = typeof value === "string" ? Number(value) : value;
+  if (num === 15 || num === 30 || num === 60) {
+    return num;
+  }
+  return null;
 }
 
 /**
@@ -21,6 +32,7 @@ export const DEFAULT_CALENDAR_TEMPLATE_SETTINGS: CalendarTemplateSettings = {
   showTitleTags: true,
   titleTemplate: DEFAULT_TITLE_TEMPLATE,
   descriptionTemplate: DEFAULT_DESCRIPTION_TEMPLATE,
+  reminderMinutes: null,
 };
 
 export interface TemplateTagDefinition {
@@ -115,6 +127,7 @@ export function decodeCalendarTemplateSettings(
         typeof obj.descriptionTemplate === "string"
           ? obj.descriptionTemplate
           : DEFAULT_DESCRIPTION_TEMPLATE,
+      reminderMinutes: normalizeReminderMinutes(obj.reminderMinutes),
     };
   }
 
@@ -138,6 +151,7 @@ export function decodeCalendarTemplateSettings(
           typeof parsed.descriptionTemplate === "string"
             ? parsed.descriptionTemplate
             : DEFAULT_DESCRIPTION_TEMPLATE,
+        reminderMinutes: normalizeReminderMinutes(parsed.reminderMinutes),
       };
     } catch {
       // パース失敗時はデフォルトにフォールバック
@@ -149,30 +163,34 @@ export function decodeCalendarTemplateSettings(
     showTitleTags: defaultColorId !== NO_TAGS_LEGACY,
     titleTemplate: DEFAULT_TITLE_TEMPLATE,
     descriptionTemplate: DEFAULT_DESCRIPTION_TEMPLATE,
+    reminderMinutes: null,
   };
 }
 
 /**
- * テンプレート設定を既存 user_settings.default_color_id へ後方互換でシリアライズ
+ * テンプレート設定＆事前通知設定を既存 user_settings.default_color_id へ後方互換でシリアライズ
  */
 export function encodeCalendarTemplateSettings(
   settings: CalendarTemplateSettings
 ): string {
   const title = settings.titleTemplate.trim() || DEFAULT_TITLE_TEMPLATE;
   const description = settings.descriptionTemplate;
-  const isDefaultTemplates =
+  const reminderMinutes = normalizeReminderMinutes(settings.reminderMinutes);
+  const isDefaultAll =
     title === DEFAULT_TITLE_TEMPLATE &&
-    description === DEFAULT_DESCRIPTION_TEMPLATE;
+    description === DEFAULT_DESCRIPTION_TEMPLATE &&
+    reminderMinutes === null;
 
-  if (isDefaultTemplates) {
+  if (isDefaultAll) {
     return settings.showTitleTags ? "default" : NO_TAGS_LEGACY;
   }
 
   return JSON.stringify({
-    v: 2,
+    v: 3,
     showTitleTags: settings.showTitleTags,
     titleTemplate: title,
     descriptionTemplate: description,
+    reminderMinutes,
   });
 }
 
@@ -189,6 +207,35 @@ export function formatCompetitionNameJa(fixture: ApiFootballFixture): string {
   ).toUpperCase();
   const rawName = fixture.league.name ?? "";
   const lower = rawName.toLowerCase();
+
+  // 日本代表・国際公式戦・親善試合
+  if (
+    id === 30 ||
+    (lower.includes("world cup") && lower.includes("qualification"))
+  ) {
+    return "W杯アジア予選";
+  }
+  if (
+    code === "WC" ||
+    id === 2000 ||
+    id === 1 ||
+    lower === "world cup" ||
+    lower === "fifa world cup"
+  ) {
+    return "FIFAワールドカップ";
+  }
+  if (id === 7 || lower.includes("asian cup")) {
+    return "AFCアジアカップ";
+  }
+  if (lower.includes("kirin")) {
+    return "キリンチャレンジカップ";
+  }
+  if (lower.includes("eaff") || lower.includes("e-1")) {
+    return "EAFF E-1選手権";
+  }
+  if (id === 10 || lower.includes("friendl")) {
+    return "国際親善試合";
+  }
 
   // UEFA 主催大会
   if (
@@ -393,6 +440,29 @@ export function formatBroadcastLabelJa(fixture: ApiFootballFixture): string {
     ""
   ).toUpperCase();
   const lower = (fixture.league.name ?? "").toLowerCase();
+
+  // 日本代表・国際大会の配信先目安
+  if (
+    id === 30 ||
+    (lower.includes("world cup") && lower.includes("qualification"))
+  ) {
+    return "配信: DAZN / 地上波 等";
+  }
+  if (
+    code === "WC" ||
+    id === 2000 ||
+    id === 1 ||
+    lower === "world cup" ||
+    lower === "fifa world cup"
+  ) {
+    return "配信: ABEMA / NHK / 地上波 等";
+  }
+  if (id === 7 || lower.includes("asian cup")) {
+    return "配信: DAZN 等";
+  }
+  if (id === 10 || lower.includes("friendl") || lower.includes("kirin")) {
+    return "配信: 地上波 / DAZN / TVer 等";
+  }
 
   // UEFA 主催大会 (CL / EL / UECL / スーパー杯)
   if (

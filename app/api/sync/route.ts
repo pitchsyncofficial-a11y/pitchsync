@@ -5,6 +5,7 @@ import {
   DEFAULT_DESCRIPTION_TEMPLATE,
   DEFAULT_TITLE_TEMPLATE,
   encodeCalendarTemplateSettings,
+  normalizeReminderMinutes,
 } from "@/lib/calendar-template";
 import { syncUserCalendar } from "@/lib/sync-engine";
 import type { FavoritePlayer, FavoriteTeam } from "@/lib/types";
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
       show_title_tags?: boolean;
       title_template?: string;
       description_template?: string;
+      reminder_minutes?: number | null;
       default_color_id?: string;
     } | null = null;
 
@@ -57,7 +59,8 @@ export async function POST(request: Request) {
       const hasTemplatePayload =
         typeof body.show_title_tags === "boolean" ||
         typeof body.title_template === "string" ||
-        typeof body.description_template === "string";
+        typeof body.description_template === "string" ||
+        body.reminder_minutes !== undefined;
 
       if (hasTemplatePayload) {
         upsertPayload.default_color_id = encodeCalendarTemplateSettings({
@@ -73,6 +76,7 @@ export async function POST(request: Request) {
             typeof body.description_template === "string"
               ? body.description_template
               : DEFAULT_DESCRIPTION_TEMPLATE,
+          reminderMinutes: normalizeReminderMinutes(body.reminder_minutes),
         });
       } else if (
         typeof body.default_color_id === "string" &&

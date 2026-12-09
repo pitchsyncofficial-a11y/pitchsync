@@ -163,6 +163,13 @@ export interface GoogleCalendarEventBody {
   description: string;
   location?: string | null;
   colorId?: string | null;
+  reminders: {
+    useDefault: boolean;
+    overrides: Array<{
+      method: "popup";
+      minutes: number;
+    }>;
+  };
   start: {
     dateTime: string;
     timeZone: string;
@@ -212,11 +219,24 @@ export function buildCalendarEventPayload(
     colorId && colorId !== "default" && /^([1-9]|1[01])$/.test(colorId)
   );
 
+  const reminderMinutes = templateSettings.reminderMinutes;
+  const reminders: GoogleCalendarEventBody["reminders"] =
+    typeof reminderMinutes === "number" && reminderMinutes > 0
+      ? {
+          useDefault: false,
+          overrides: [{ method: "popup", minutes: reminderMinutes }],
+        }
+      : {
+          useDefault: false,
+          overrides: [],
+        };
+
   return {
     summary,
     description,
     location: null,
     colorId: isCustomColor ? colorId! : null,
+    reminders,
     start: {
       dateTime: formatJstIso(kickoffDate),
       timeZone: TIMEZONE,
@@ -339,6 +359,7 @@ export async function upsertCalendarEvent(
       start: payload.start,
       end: payload.end,
       colorId: payload.colorId ?? null,
+      reminders: payload.reminders,
     };
 
     const patchRes = await fetchWithRetry(
@@ -374,6 +395,7 @@ export async function upsertCalendarEvent(
     description: payload.description,
     start: payload.start,
     end: payload.end,
+    reminders: payload.reminders,
   };
   if (payload.colorId) {
     createBody.colorId = payload.colorId;

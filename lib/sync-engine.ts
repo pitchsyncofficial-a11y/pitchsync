@@ -9,7 +9,11 @@ import {
   resolveFootballDataTeamId,
 } from "./football-data";
 import { decodeCalendarTemplateSettings } from "./calendar-template";
-import { getClubShortCode, shortenClubName } from "./master-data";
+import {
+  getClubShortCode,
+  isSamuraiBlueTeamId,
+  shortenClubName,
+} from "./master-data";
 import {
   buildCalendarEventPayload,
   deleteCalendarEvent,
@@ -331,14 +335,20 @@ export async function syncUserCalendar(
       mergeFixture(f, meta);
     }
 
-    // API-Football による EL / UECL / 各国国内カップ戦・スーパー杯の補完取得
+    // API-Football による EL / UECL / 各国国内カップ戦・スーパー杯・日本代表国際試合の補完取得
     if (meta.apiTeamId) {
-      const includeAllOfficial = fdFixtures.length === 0;
+      const isJapanNational = isSamuraiBlueTeamId(
+        meta.fdTeamId,
+        meta.apiTeamId,
+        meta.teamName
+      );
+      const includeAllOfficial = fdFixtures.length === 0 || isJapanNational;
       const cupFixtures = await getApiFootballCupFixtures(
         meta.apiTeamId,
         season,
         includeAllOfficial,
-        adminSupabase
+        adminSupabase,
+        isJapanNational
       );
       for (const f of cupFixtures) {
         mergeFixture(f, meta);

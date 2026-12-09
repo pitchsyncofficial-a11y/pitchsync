@@ -47,6 +47,7 @@ async function DashboardLoader() {
         showTitleTags: templateSettings.showTitleTags,
         titleTemplate: templateSettings.titleTemplate,
         descriptionTemplate: templateSettings.descriptionTemplate,
+        reminderMinutes: templateSettings.reminderMinutes,
         lastSyncedAt: data?.last_synced_at ?? null,
         season,
       }}

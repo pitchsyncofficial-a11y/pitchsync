@@ -9,13 +9,17 @@ import { CountryFlag, type FlagCode } from "@/components/CountryFlag";
 import {
   DEFAULT_DESCRIPTION_TEMPLATE,
   DEFAULT_TITLE_TEMPLATE,
+  normalizeReminderMinutes,
+  type ReminderMinutes,
 } from "@/lib/calendar-template";
 import { getCalendarColorById } from "@/lib/constants";
 import {
   JAPANESE_PLAYERS_2026_27,
   MASTER_CLUBS,
   PLAYER_LEAGUE_TABS,
+  SAMURAI_BLUE_TEAM,
   getClubShortCode,
+  isSamuraiBlueTeamId,
   matchesSearchQuery,
   shortenClubName,
   type MasterJapanesePlayer,
@@ -32,6 +36,7 @@ import type {
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
@@ -139,6 +144,7 @@ interface InitialDashboardSettings {
   showTitleTags: boolean;
   titleTemplate: string;
   descriptionTemplate: string;
+  reminderMinutes: ReminderMinutes;
   lastSyncedAt: string | null;
   season: number;
 }
@@ -304,6 +310,9 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   );
   const [descriptionTemplate, setDescriptionTemplate] = useState<string>(
     initialSettings.descriptionTemplate
+  );
+  const [reminderMinutes, setReminderMinutes] = useState<ReminderMinutes>(
+    initialSettings.reminderMinutes
   );
   const templateDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -574,7 +583,8 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     nextPlayers: FavoritePlayer[],
     nextShowTitleTags: boolean = showTitleTags,
     nextTitleTemplate: string = titleTemplate,
-    nextDescriptionTemplate: string = descriptionTemplate
+    nextDescriptionTemplate: string = descriptionTemplate,
+    nextReminderMinutes: ReminderMinutes = reminderMinutes
   ) => {
     const seq = ++saveSeqRef.current;
     setSaveStatus("saving");
@@ -591,6 +601,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
           show_title_tags: nextShowTitleTags,
           title_template: nextTitleTemplate,
           description_template: nextDescriptionTemplate,
+          reminder_minutes: nextReminderMinutes,
         }),
       });
       const data = await res.json();
@@ -788,6 +799,54 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
     void persistSettings(favoriteTeams, nextPlayers);
   };
 
+  // 日本代表（SAMURAI BLUE）の選択状態＆ワンタップ切替
+  const isSamuraiBlueSelected = useMemo(
+    () =>
+      favoriteTeams.some((t) =>
+        isSamuraiBlueTeamId(t.footballDataId ?? t.id, null, t.name)
+      ),
+    [favoriteTeams]
+  );
+
+  const toggleSamuraiBlue = () => {
+    let nextTeams: FavoriteTeam[];
+    if (isSamuraiBlueSelected) {
+      nextTeams = favoriteTeams.filter(
+        (t) => !isSamuraiBlueTeamId(t.footballDataId ?? t.id, null, t.name)
+      );
+    } else {
+      nextTeams = [
+        ...favoriteTeams,
+        {
+          id: SAMURAI_BLUE_TEAM.id,
+          footballDataId: SAMURAI_BLUE_TEAM.footballDataId,
+          shortCode: SAMURAI_BLUE_TEAM.shortCode,
+          name: SAMURAI_BLUE_TEAM.name,
+          jaName: SAMURAI_BLUE_TEAM.jaName,
+          logo: SAMURAI_BLUE_TEAM.logo,
+          country: SAMURAI_BLUE_TEAM.country,
+          colorId: "default",
+        },
+      ];
+    }
+    setFavoriteTeams(nextTeams);
+    void persistSettings(nextTeams, favoritePlayers);
+  };
+
+  // キックオフ前通知（リマインダー）変更
+  const handleChangeReminderMinutes = (rawValue: string) => {
+    const next = normalizeReminderMinutes(rawValue === "" ? null : Number(rawValue));
+    setReminderMinutes(next);
+    void persistSettings(
+      favoriteTeams,
+      favoritePlayers,
+      showTitleTags,
+      titleTemplate,
+      descriptionTemplate,
+      next
+    );
+  };
+
   const handleToggleTitleTags = () => {
     const next = !showTitleTags;
     setShowTitleTags(next);
@@ -865,6 +924,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
           show_title_tags: showTitleTags,
           title_template: titleTemplate,
           description_template: descriptionTemplate,
+          reminder_minutes: reminderMinutes,
         }),
       });
 
@@ -1473,6 +1533,52 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
         ============================================================ */}
         {activeTab === "select" && (
           <div className="w-full min-w-0">
+            {/* 日本代表（SAMURAI BLUE）専用選択カード */}
+            <section className="mb-4 w-full min-w-0 overflow-hidden rounded-2xl border border-sky-400/35 bg-gradient-to-r from-[#0a1d3a]/92 via-[#0d274d]/90 to-[#091c2e]/92 p-4 shadow-xl">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-300/35 bg-sky-500/15 shadow-inner">
+                    <CountryFlag code="JP" size="md" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="truncate text-sm font-extrabold text-white sm:text-base">
+                        日本代表（SAMURAI BLUE）
+                      </h2>
+                      <span className="shrink-0 rounded bg-sky-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-200">
+                        JPN
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-sky-100/80">
+                      国際親善試合・W杯予選・公式戦の日程をGoogleカレンダーへ自動同期
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={toggleSamuraiBlue}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                    isSamuraiBlueSelected
+                      ? "bg-sky-400 text-slate-950 shadow-md shadow-sky-500/30 hover:bg-sky-300"
+                      : "border border-sky-300/45 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25"
+                  }`}
+                >
+                  {isSamuraiBlueSelected ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      <span>選択中</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>追加</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </section>
+
             {/* スマホ用サブ切替ピル */}
             <div className="mb-4 grid w-full grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-slate-900/90 p-1.5 lg:hidden">
               <button
@@ -2290,6 +2396,38 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                   }`}
                 />
               </button>
+            </section>
+
+            {/* キックオフ前の通知タイミング（Googleカレンダーリマインダー） */}
+            <section className="flex flex-col justify-between gap-3 rounded-2xl border border-white/12 bg-slate-900/88 p-5 shadow-xl sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
+                  <Bell className="h-4 w-4" />
+                </div>
+                <div>
+                  <label
+                    htmlFor="pitchsync-reminder-select"
+                    className="block text-sm font-bold text-white"
+                  >
+                    キックオフ前の通知タイミング
+                  </label>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    深夜キックオフの見逃し防止に、Googleカレンダーの事前ポップアップ通知を自動設定します。
+                  </p>
+                </div>
+              </div>
+
+              <select
+                id="pitchsync-reminder-select"
+                value={reminderMinutes === null ? "" : String(reminderMinutes)}
+                onChange={(e) => handleChangeReminderMinutes(e.target.value)}
+                className="w-full shrink-0 rounded-xl border border-white/15 bg-slate-950/95 px-3.5 py-2.5 text-base font-semibold text-white focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:w-44 sm:text-sm cursor-pointer"
+              >
+                <option value="">通知なし</option>
+                <option value="15">15分前</option>
+                <option value="30">30分前</option>
+                <option value="60">1時間前</option>
+              </select>
             </section>
 
             {/* カレンダー予定の文言カスタマイズ（設定タブでは初期展開） */}

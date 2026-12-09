@@ -6,6 +6,7 @@ import {
   DEFAULT_TITLE_TEMPLATE,
   decodeCalendarTemplateSettings,
   encodeCalendarTemplateSettings,
+  normalizeReminderMinutes,
 } from "@/lib/calendar-template";
 import type { FavoritePlayer, FavoriteTeam } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export async function GET() {
       show_title_tags: templateSettings.showTitleTags,
       title_template: templateSettings.titleTemplate,
       description_template: templateSettings.descriptionTemplate,
+      reminder_minutes: templateSettings.reminderMinutes,
       last_synced_at: data?.last_synced_at ?? null,
       has_google_refresh_token: Boolean(data?.google_refresh_token),
     },
@@ -73,6 +75,7 @@ export async function PUT(request: Request) {
       show_title_tags?: boolean;
       title_template?: string;
       description_template?: string;
+      reminder_minutes?: number | null;
       default_color_id?: string;
     };
 
@@ -86,7 +89,8 @@ export async function PUT(request: Request) {
     const hasTemplatePayload =
       typeof body.show_title_tags === "boolean" ||
       typeof body.title_template === "string" ||
-      typeof body.description_template === "string";
+      typeof body.description_template === "string" ||
+      body.reminder_minutes !== undefined;
 
     const defaultColorId = hasTemplatePayload
       ? encodeCalendarTemplateSettings({
@@ -102,6 +106,7 @@ export async function PUT(request: Request) {
             typeof body.description_template === "string"
               ? body.description_template
               : DEFAULT_DESCRIPTION_TEMPLATE,
+          reminderMinutes: normalizeReminderMinutes(body.reminder_minutes),
         })
       : typeof body.default_color_id === "string" && body.default_color_id
       ? body.default_color_id

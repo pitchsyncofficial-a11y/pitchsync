@@ -588,6 +588,9 @@ const FD_TO_APIFB_TEAM_ID_MAP: Record<number, number> = {
   503: 212, // Porto
   732: 247, // Celtic
   851: 569, // Club Brugge
+
+  // National Teams
+  766: 12, // Japan (SAMURAI BLUE)
 };
 
 /**
@@ -728,20 +731,23 @@ export async function resolveApiFootballTeamId(
 }
 
 /**
- * API-Football から EL・UECL・各国国内カップ戦・スーパー杯等の試合を補完取得
+ * API-Football から EL・UECL・各国国内カップ戦・スーパー杯、および日本代表の国際試合を補完取得
  * （6時間キャッシュ・0件は絶対にキャッシュしない・無料プラン制限時も安全にフォールバック）
  */
 export async function getApiFootballCupFixtures(
   apiTeamId: number,
   season: number,
   includeAllOfficialCompetitions: boolean,
-  adminSupabase: SupabaseClient
+  adminSupabase: SupabaseClient,
+  includeFriendlies = false
 ): Promise<ApiFootballFixture[]> {
   if (!process.env.API_FOOTBALL_KEY) {
     return [];
   }
 
-  const cacheKey = `apifb_all_v1_team_${apiTeamId}_season_${season}`;
+  const cacheKey = includeFriendlies
+    ? `apifb_intl_v1_team_${apiTeamId}_season_${season}`
+    : `apifb_all_v1_team_${apiTeamId}_season_${season}`;
   let rawFixtures: ApiFootballFixture[] | null = null;
 
   const { data: cached } = await adminSupabase
@@ -763,27 +769,45 @@ export async function getApiFootballCupFixtures(
 
   if (!rawFixtures) {
     try {
-      // 1. 現在シーズン全公式戦を取得
-      const res = await fetchApiFootball<ApiFootballFixture>(
-        `/fixtures?team=${apiTeamId}&season=${season}`
-      );
-      let fetched = res.response ?? [];
+      // 1. 現在シーズン全試合を取得（代表戦は西暦年シーズンも考慮）
+      const seasonsToTry = includeFriendlies
+        ? Array.from(new Set([new Date().getFullYear(), season]))
+        : [season];
+
+      const collectedMap = new Map<number, ApiFootballFixture>();
+
+      for (const targetSeason of seasonsToTry) {
+        try {
+          const res = await fetchApiFootball<ApiFootballFixture>(
+            `/fixtures?team=${apiTeamId}&season=${targetSeason}`
+          );
+          for (const item of res.response ?? []) {
+            if (item?.fixture?.id) {
+              collectedMap.set(item.fixture.id, item);
+            }
+          }
+        } catch {
+          // 次の候補へ
+        }
+      }
 
       // 2. もし無料プラン制限等で現在シーズンが0件だった場合、直近予定試合 (next=20) でフォールバック試行
-      if (fetched.length === 0) {
+      if (collectedMap.size === 0) {
         try {
           const nextRes = await fetchApiFootball<ApiFootballFixture>(
             `/fixtures?team=${apiTeamId}&next=20`
           );
-          if ((nextRes.response ?? []).length > 0) {
-            fetched = nextRes.response ?? [];
+          for (const item of nextRes.response ?? []) {
+            if (item?.fixture?.id) {
+              collectedMap.set(item.fixture.id, item);
+            }
           }
         } catch {
           // フォールバック不可時は安全にスキップ
         }
       }
 
-      rawFixtures = fetched;
+      rawFixtures = Array.from(collectedMap.values());
 
       // 0件は絶対にキャッシュしない
       if (rawFixtures.length > 0) {
@@ -798,7 +822,7 @@ export async function getApiFootballCupFixtures(
       }
     } catch (err) {
       console.warn(
-        `[api-football] カップ戦補完取得をスキップ (team=${apiTeamId}, season=${season}):`,
+        `[api-football] 補完試合取得をスキップ (team=${apiTeamId}, season=${season}):`,
         err
       );
       return [];
@@ -807,8 +831,8 @@ export async function getApiFootballCupFixtures(
 
   const filtered = rawFixtures.filter((f) => {
     const lowerName = (f.league?.name ?? "").toLowerCase();
-    if (lowerName.includes("friendl")) return false;
-    if (includeAllOfficialCompetitions) return true;
+    if (!includeFriendlies && lowerName.includes("friendl")) return false;
+    if (includeAllOfficialCompetitions || includeFriendlies) return true;
     return isCupOrEuropeanCompetition(f);
   });
 

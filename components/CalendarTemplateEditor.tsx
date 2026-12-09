@@ -169,6 +169,7 @@ export function CalendarTemplateEditor({
         showTitleTags,
         titleTemplate,
         descriptionTemplate,
+        reminderMinutes: null,
       },
     });
   }, [activeSample, showTitleTags, titleTemplate, descriptionTemplate]);

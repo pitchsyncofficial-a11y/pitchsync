@@ -297,6 +297,31 @@ export interface ClubCountryTab {
   leagueLabel: string;
 }
 
+export const SAMURAI_BLUE_TEAM = {
+  id: 766,
+  footballDataId: 766,
+  apiFootballId: 12,
+  shortCode: "JPN",
+  name: "Japan",
+  jaName: "日本代表 (SAMURAI BLUE)",
+  logo: "https://media.api-sports.io/football/teams/12.png",
+  country: "Japan",
+} as const;
+
+export function isSamuraiBlueTeamId(
+  fdTeamId?: number | null,
+  apiTeamId?: number | null,
+  teamName?: string | null
+): boolean {
+  if (fdTeamId === 766 || apiTeamId === 12) return true;
+  const lower = (teamName ?? "").trim().toLowerCase();
+  return (
+    lower === "japan" ||
+    lower.includes("samurai blue") ||
+    lower.includes("日本代表")
+  );
+}
+
 export const CLUB_COUNTRY_TABS: ClubCountryTab[] = [
   { code: "IT", flagCode: "IT", label: "イタリア", leagueLabel: "Serie A" },
   { code: "GB", flagCode: "ENG", label: "イングランド", leagueLabel: "Premier League" },
@@ -431,6 +456,11 @@ const RAW_CLUB_SHORT_CODE_MAP: Record<string, string> = {
   "Stade de Reims": "SDR",
   "Le Havre": "HAC",
   "Le Havre AC": "HAC",
+
+  // National Teams
+  Japan: "JPN",
+  "SAMURAI BLUE": "JPN",
+  "日本代表 (SAMURAI BLUE)": "JPN",
 };
 
 const CLUB_SHORT_CODE_MAP = new Map<string, string>(

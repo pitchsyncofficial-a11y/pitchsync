@@ -15,7 +15,11 @@ import {
   formatCompetitionNameJa,
   formatRoundLabelJa,
 } from "@/lib/calendar-template";
-import { getClubShortCode, shortenClubName } from "@/lib/master-data";
+import {
+  getClubShortCode,
+  isSamuraiBlueTeamId,
+  shortenClubName,
+} from "@/lib/master-data";
 import type {
   ApiFootballFixture,
   FavoritePlayer,
@@ -167,12 +171,18 @@ export async function GET() {
           fdList = [];
         }
       }
+      const isJapanNational = isSamuraiBlueTeamId(
+        meta.fdTeamId,
+        meta.apiTeamId,
+        meta.teamName
+      );
       const cupList = meta.apiTeamId
         ? await getApiFootballCupFixtures(
             meta.apiTeamId,
             season,
-            fdList.length === 0,
-            adminSupabase
+            fdList.length === 0 || isJapanNational,
+            adminSupabase,
+            isJapanNational
           )
         : [];
 

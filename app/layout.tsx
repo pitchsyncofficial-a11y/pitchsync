@@ -13,6 +13,16 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_TITLE = "PitchSync｜欧州サッカー試合日程をGoogleカレンダーに自動同期";
+const SITE_DESCRIPTION =
+  "推しクラブ・欧州5大リーグ日本人選手・日本代表（SAMURAI BLUE）の試合日程を、日本時間・配信先・スコア付きでGoogleカレンダーへ全自動同期。";
+
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "https://pitchsync.vercel.app");
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -21,10 +31,22 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   applicationName: "PitchSync",
-  title: "PitchSync | 欧州サッカー日程をGoogleカレンダーへ全自動同期",
-  description:
-    "推しクラブ・日本人選手の欧州サッカー全大会（リーグ戦・CL・EL・ECL・カップ戦）の試合日程を、日本時間・配信先情報・スコア付きでGoogleカレンダーへ全自動同期。",
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "ja_JP",
+    siteName: "PitchSync",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
   appleWebApp: {
     capable: true,
     title: "PitchSync",
