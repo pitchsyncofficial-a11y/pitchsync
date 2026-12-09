@@ -5,49 +5,133 @@ import { createClient } from "@/lib/supabase/server";
 import { GoogleLoginButton } from "@/components/GoogleLoginButton";
 import { AuthErrorBanner } from "@/components/AuthErrorBanner";
 import { SplashScreen } from "@/components/SplashScreen";
+import { CountryFlag } from "@/components/CountryFlag";
 import {
-  Palette,
+  BellRing,
+  CalendarPlus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Trophy,
   Tv,
-  Users,
   Clock,
   CheckCircle2,
+  Award,
 } from "lucide-react";
 
-const FEATURES = [
+const SUPPORTED_COMPETITIONS = [
   {
-    icon: Trophy,
-    title: "欧州主要リーグ＆カップ戦を完全網羅",
+    name: "プレミアリーグ",
+    sub: "Premier League",
+    flag: "ENG",
+    category: "欧州5大リーグ",
+    broadcast: "U-NEXT",
+    accent: "border-emerald-500/25 bg-emerald-500/8 text-emerald-300",
+  },
+  {
+    name: "セリエA",
+    sub: "Serie A",
+    flag: "IT",
+    category: "欧州5大リーグ",
+    broadcast: "DAZN",
+    accent: "border-sky-500/25 bg-sky-500/8 text-sky-300",
+  },
+  {
+    name: "ラ・リーガ",
+    sub: "La Liga",
+    flag: "ES",
+    category: "欧州5大リーグ",
+    broadcast: "DAZN / U-NEXT",
+    accent: "border-amber-500/25 bg-amber-500/8 text-amber-300",
+  },
+  {
+    name: "ブンデスリーガ",
+    sub: "Bundesliga",
+    flag: "DE",
+    category: "欧州5大リーグ",
+    broadcast: "DAZN",
+    accent: "border-rose-500/25 bg-rose-500/8 text-rose-300",
+  },
+  {
+    name: "リーグ・アン",
+    sub: "Ligue 1",
+    flag: "FR",
+    category: "欧州5大リーグ",
+    broadcast: "DAZN",
+    accent: "border-indigo-500/25 bg-indigo-500/8 text-indigo-300",
+  },
+  {
+    name: "UEFAチャンピオンズリーグ（CL）",
+    sub: "Champions League",
+    flag: "EU",
+    category: "UEFA欧州大会",
+    broadcast: "WOWOW / Lemino",
+    accent: "border-blue-500/25 bg-blue-500/8 text-blue-300",
+  },
+  {
+    name: "UEFAヨーロッパリーグ（EL）",
+    sub: "Europa League",
+    flag: "EU",
+    category: "UEFA欧州大会",
+    broadcast: "WOWOW / Lemino",
+    accent: "border-orange-500/25 bg-orange-500/8 text-orange-300",
+  },
+  {
+    name: "UEFAカンファレンスリーグ（UECL）",
+    sub: "Conference League",
+    flag: "EU",
+    category: "UEFA欧州大会",
+    broadcast: "WOWOW / Lemino",
+    accent: "border-teal-500/25 bg-teal-500/8 text-teal-300",
+  },
+  {
+    name: "各国国内カップ戦",
+    sub: "FAカップ / コッパ・イタリア / コパ・デル・レイ / DFBポカール等",
+    flag: "CUP",
+    category: "国内カップ・スーパー杯",
+    broadcast: "U-NEXT / DAZN / GAORA",
+    accent: "border-violet-500/25 bg-violet-500/8 text-violet-300",
+  },
+  {
+    name: "日本代表（SAMURAI BLUE）",
+    sub: "W杯予選 / 国際親善試合 / 公式戦",
+    flag: "JP",
+    category: "代表戦",
+    broadcast: "DAZN / U-NEXT / ABEMA",
+    accent: "border-cyan-500/25 bg-cyan-500/8 text-cyan-300",
+  },
+];
+
+const THREE_FEATURES = [
+  {
+    number: "01",
+    icon: CalendarPlus,
+    title: "推しクラブ・日本人選手を選ぶだけでGoogleカレンダーに自動登録",
     description:
-      "プレミア・セリエA・ラ・リーガ・ブンデス・リーグアンはもちろん、CL・EL・UECL・国内カップ戦まで一括取得。",
+      "欧州5大リーグの順位表や日本人選手リスト、日本代表からフォロー対象をワンタップで選択。専用サブカレンダー「PitchSync」へ全公式戦を自動登録し、11色のカラー分けや予定文言のカスタマイズにも対応しています。",
     accent:
-      "from-emerald-500/20 to-teal-500/5 border-emerald-500/25 text-emerald-400",
+      "from-emerald-500/20 to-teal-500/5 border-emerald-500/30 text-emerald-400",
+    tags: ["5大リーグ順位表対応", "日本人選手・日本代表", "11色カラー分け"],
   },
   {
-    icon: Users,
-    title: "日本人選手の試合もワンタップ登録",
+    number: "02",
+    icon: BellRing,
+    title: "キックオフ時間の急な変更も1日2回自動で最新化＆事前通知リマインダー対応",
     description:
-      "三笘薫や久保建英など欧州5大リーグ所属の日本人選手を選ぶだけで、所属クラブの全公式戦を自動同期。",
-    accent: "from-sky-500/20 to-blue-500/5 border-sky-500/25 text-sky-400",
-  },
-  {
-    icon: Palette,
-    title: "Googleカレンダー11色カスタマイズ",
-    description:
-      "クラブや選手ごとにGoogleカレンダー標準の11色から自由に色分け。ひと目で誰の試合かわかる視認性を実現。",
+      "毎日朝7:00・夜20:00（日本時間）に最新スケジュールと試合結果を自動で同期。テレビ放映都合によるキックオフ変更も自動で上書き更新され、15分前・30分前・1時間前の事前通知リマインダーで深夜試合の見逃しを防ぎます。",
     accent:
-      "from-violet-500/20 to-fuchsia-500/5 border-violet-500/25 text-violet-400",
+      "from-sky-500/20 to-blue-500/5 border-sky-500/30 text-sky-400",
+    tags: ["毎日 7:00・20:00 自動更新", "スコア自動反映", "事前通知リマインダー"],
   },
   {
+    number: "03",
     icon: Tv,
-    title: "日本時間・配信先・試合結果まで自動更新",
+    title: "試合ごとの放送・配信サービス（U-NEXT・DAZN・WOWOW・ABEMA等）を自動案内",
     description:
-      "キックオフは日本時間（Asia/Tokyo）に自動変換。DAZN / U-NEXT / WOWOW等の配信目安や、試合終了後のスコアも上書き更新。",
+      "大会ごとに日本国内の主な放送・配信サービス（U-NEXT・DAZN・WOWOW・Lemino・GAORA・ABEMA等）を自動判定。Googleカレンダーの予定メモ欄とアプリ内の試合一覧から、観戦したい試合の視聴先へ迷わずアクセスできます。",
     accent:
-      "from-amber-500/20 to-orange-500/5 border-amber-500/25 text-amber-400",
+      "from-amber-500/20 to-orange-500/5 border-amber-500/30 text-amber-400",
+    tags: ["U-NEXT / DAZN", "WOWOW / Lemino", "ABEMA / GAORA"],
   },
 ];
 
@@ -72,7 +156,7 @@ const MOCK_EVENTS = [
     day: "WED 16",
     time: "05:00 - 07:00",
     title: "[ACM / 中村敬斗] Milan 2-1 Lyon",
-    meta: "CL 第6節 • 配信: WOWOW",
+    meta: "CL 第6節 • 配信: WOWOW / Lemino",
     colorHex: "#10b981",
     tag: "カレンダー標準",
   },
@@ -231,37 +315,139 @@ async function HomeSessionGate() {
           </div>
         </section>
 
-        {/* 特徴グリッド */}
-        <section className="border-t border-white/10 bg-slate-950/75 py-16 sm:py-20">
+        {/* 対応大会・リーグ一覧カード */}
+        <section
+          aria-labelledby="supported-competitions-heading"
+          className="border-t border-white/10 bg-slate-950/70 py-14 sm:py-20"
+        >
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-12 max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
-                FEATURES
-              </p>
-              <h2 className="mt-2 text-2xl font-bold text-white sm:text-3xl">
-                欧州サッカーファンのために設計された4つの機能
-              </h2>
+            <div className="mb-8 flex flex-col gap-3 sm:mb-10 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-emerald-400">
+                  <Trophy className="h-3.5 w-3.5" />
+                  <span>SUPPORTED COMPETITIONS</span>
+                </p>
+                <h2
+                  id="supported-competitions-heading"
+                  className="mt-2 text-2xl font-bold text-white sm:text-3xl"
+                >
+                  対応大会・リーグ一覧
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                  欧州5大リーグからUEFA欧州大会、各国の国内カップ戦、さらに日本代表（SAMURAI
+                  BLUE）の国際試合まで、国内外の主要公式戦をまとめてGoogleカレンダーへ同期できます。
+                </p>
+              </div>
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+                全主要公式戦・配信先案内に対応
+              </span>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {FEATURES.map((feature) => {
+            <div className="rounded-3xl border border-white/10 bg-slate-900/85 p-4 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-6">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                {SUPPORTED_COMPETITIONS.map((comp) => (
+                  <div
+                    key={comp.name}
+                    className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-slate-950/75 p-4 transition hover:border-emerald-500/35 hover:bg-slate-900/95"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2">
+                          {comp.flag === "CUP" ? (
+                            <span className="inline-flex h-5 w-6 items-center justify-center rounded bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/30">
+                              <Award className="h-3.5 w-3.5" />
+                            </span>
+                          ) : (
+                            <CountryFlag code={comp.flag} size="md" />
+                          )}
+                          <span className="text-[10px] font-semibold tracking-wide text-slate-400">
+                            {comp.category}
+                          </span>
+                        </span>
+                      </div>
+
+                      <h3 className="mt-3 text-sm font-bold leading-snug text-white">
+                        {comp.name}
+                      </h3>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {comp.sub}
+                      </p>
+                    </div>
+
+                    <div className="mt-3.5 flex items-center gap-1.5 border-t border-white/8 pt-2.5">
+                      <Tv className="h-3 w-3 shrink-0 text-emerald-400/80" />
+                      <span
+                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${comp.accent}`}
+                      >
+                        {comp.broadcast}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* PitchSyncの3つの特徴 */}
+        <section
+          aria-labelledby="three-features-heading"
+          className="border-t border-white/10 bg-[#060913]/85 py-16 sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-10 max-w-2xl sm:mb-12">
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+                KEY FEATURES
+              </p>
+              <h2
+                id="three-features-heading"
+                className="mt-2 text-2xl font-bold text-white sm:text-3xl"
+              >
+                PitchSyncの3つの特徴
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                「いつ・どのサービスで放送されるか」を毎試合調べる手間をなくし、欧州サッカーと日本代表の観戦体験をシンプルにします。
+              </p>
+            </div>
+
+            <div className="grid gap-5 md:grid-cols-3">
+              {THREE_FEATURES.map((feature) => {
                 const Icon = feature.icon;
                 return (
                   <div
-                    key={feature.title}
-                    className="rounded-2xl border border-white/10 bg-slate-900/88 p-6 transition hover:border-emerald-500/30 hover:bg-slate-900"
+                    key={feature.number}
+                    className="flex flex-col justify-between rounded-2xl border border-white/10 bg-slate-900/88 p-6 shadow-xl shadow-black/30 transition hover:border-emerald-500/35 hover:bg-slate-900"
                   >
-                    <div
-                      className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border bg-gradient-to-br ${feature.accent}`}
-                    >
-                      <Icon className="h-5 w-5" />
+                    <div>
+                      <div className="mb-4 flex items-center justify-between">
+                        <div
+                          className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border bg-gradient-to-br ${feature.accent}`}
+                        >
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <span className="font-mono text-xl font-extrabold text-emerald-400/50">
+                          {feature.number}
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-bold leading-snug text-white">
+                        {feature.title}
+                      </h3>
+                      <p className="mt-3 text-sm leading-relaxed text-slate-400">
+                        {feature.description}
+                      </p>
                     </div>
-                    <h3 className="text-base font-bold text-white">
-                      {feature.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                      {feature.description}
-                    </p>
+
+                    <div className="mt-5 flex flex-wrap gap-1.5 border-t border-white/8 pt-4">
+                      {feature.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-slate-300"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 );
               })}
@@ -291,12 +477,12 @@ async function HomeSessionGate() {
                 {
                   step: "02",
                   title: "推しクラブ・選手と色を選択",
-                  desc: "5大リーグ順位表や日本人選手リストからワンタップ追加し、11色パレットで自由にカラーを設定。",
+                  desc: "5大リーグ順位表や日本人選手リスト、日本代表からワンタップ追加し、11色パレットで自由にカラーを設定。",
                 },
                 {
                   step: "03",
                   title: "今すぐ同期＆毎日2回自動更新",
-                  desc: "ボタン1つで即座にカレンダーへ反映。以降は毎日朝7:00・夜20:00に日程変更や試合結果も自動アップデート。",
+                  desc: "ボタン1つで即座にカレンダーへ反映。以降は毎日朝7:00・夜20:00に日程変更や試合結果・配信案内も自動アップデート。",
                 },
               ].map((item) => (
                 <div
@@ -315,30 +501,40 @@ async function HomeSessionGate() {
                 </div>
               ))}
             </div>
+
+            <div className="mt-8 flex justify-center">
+              <GoogleLoginButton label="無料でGoogleカレンダーと連携する" size="lg" />
+            </div>
           </div>
         </section>
       </main>
 
       {/* フッター */}
       <footer className="relative z-10 border-t border-white/10 bg-[#050810]/92 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6">
-          <p className="font-semibold text-slate-400">
-            PitchSync — European Football Calendar Sync
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <Link
-              href="/privacy"
-              className="text-slate-300 transition hover:text-emerald-400 hover:underline"
-            >
-              プライバシーポリシー
-            </Link>
-            <Link
-              href="/terms"
-              className="text-slate-300 transition hover:text-emerald-400 hover:underline"
-            >
-              利用規約
-            </Link>
+        <div className="mx-auto max-w-6xl space-y-4 px-4 sm:px-6">
+          <div className="flex flex-col items-center justify-between gap-4 text-xs text-slate-500 sm:flex-row">
+            <p className="font-semibold text-slate-400">
+              PitchSync — European Football Calendar Sync
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+              <Link
+                href="/privacy"
+                className="text-slate-300 transition hover:text-emerald-400 hover:underline"
+              >
+                プライバシーポリシー
+              </Link>
+              <Link
+                href="/terms"
+                className="text-slate-300 transition hover:text-emerald-400 hover:underline"
+              >
+                利用規約
+              </Link>
+            </div>
           </div>
+
+          <p className="border-t border-white/8 pt-4 text-center text-[11px] leading-relaxed text-slate-500 sm:text-left">
+            ※当サイトでは各試合の視聴先案内としてアフィリエイトプログラム（PR）を利用する場合があります
+          </p>
         </div>
       </footer>
     </div>
