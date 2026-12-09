@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ColorPalettePicker } from "@/components/ColorPalettePicker";
 import { CalendarTemplateEditor } from "@/components/CalendarTemplateEditor";
 import { CountryFlag, type FlagCode } from "@/components/CountryFlag";
+import { PwaInstallHintCard } from "@/components/PwaInstallHintCard";
 import {
   DEFAULT_DESCRIPTION_TEMPLATE,
   DEFAULT_TITLE_TEMPLATE,
@@ -2597,6 +2598,9 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
             </div>
           </div>
         )}
+
+        {/* PWA ホーム画面追加案内カード（閉じるボタンで非表示・PWA起動時は自動非表示） */}
+        <PwaInstallHintCard />
       </main>
 
       {/* ===== フローティング同期ボタン（タブバーのすぐ上・セーフエリア連動） ===== */}
