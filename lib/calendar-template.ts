@@ -1,4 +1,7 @@
-import { getBroadcastInfo } from "./broadcast-links";
+import {
+  buildCalendarBroadcastBlock,
+  getBroadcastInfo,
+} from "./broadcast-links";
 import { shortenClubName } from "./master-data";
 import type { ApiFootballFixture } from "./types";
 
@@ -94,9 +97,9 @@ export const TEMPLATE_TAG_DEFINITIONS: TemplateTagDefinition[] = [
   },
   {
     token: "{broadcast}",
-    label: "配信先",
-    example: "配信: DAZN",
-    description: "日本の主な配信サービス目安",
+    label: "配信先・視聴リンク",
+    example: "📺 放送・配信サービス案内：DAZN",
+    description: "日本の主な配信サービス案内と視聴ページURL",
   },
 ];
 
@@ -439,7 +442,16 @@ export function formatBroadcastLabelJa(fixture: ApiFootballFixture): string {
     fixture.league.name,
     fixture.league.code ?? fixture.league.country
   );
-  return info.calendarBlock;
+  const competition = formatCompetitionNameJa(fixture);
+  const shortHome = shortenClubName(fixture.teams.home.name);
+  const shortAway = shortenClubName(fixture.teams.away.name);
+  const matchLabel =
+    shortHome && shortAway ? `${shortHome} vs ${shortAway}` : undefined;
+
+  return buildCalendarBroadcastBlock(info, {
+    league: competition,
+    match: matchLabel,
+  });
 }
 
 // =========================================================
@@ -566,8 +578,12 @@ export function renderCalendarText(ctx: TemplateRenderContext): {
 
   let description = applyPlaceholders(descTpl, replacements, false, "");
 
-  // カスタムメモ欄に {broadcast} タグが含まれない場合でも、配信・視聴リンク情報を末尾へ自動挿入
-  if (broadcast && !description.includes("📺 配信・視聴先：")) {
+  // カスタムメモ欄に {broadcast} タグが含まれない場合でも、配信案内＆視聴中継URLを末尾へ自動挿入
+  if (
+    broadcast &&
+    !description.includes("📺 放送・配信サービス案内：") &&
+    !description.includes("📺 配信・視聴先：")
+  ) {
     description = description ? `${description}\n\n${broadcast}` : broadcast;
   }
 

@@ -256,7 +256,13 @@ function isMasterPlayerSelected(
   );
 }
 
-function getBroadcastButtonStyle(brand: BroadcastBrandKey): string {
+function getBroadcastButtonStyle(
+  brand: BroadcastBrandKey,
+  isPrimary?: boolean
+): string {
+  if (isPrimary) {
+    return "border-emerald-400/45 bg-emerald-500/18 text-emerald-200 hover:bg-emerald-500/28";
+  }
   switch (brand) {
     case "unext":
       return "border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25";
@@ -266,12 +272,14 @@ function getBroadcastButtonStyle(brand: BroadcastBrandKey): string {
       return "border-lime-400/40 bg-lime-500/15 text-lime-200 hover:bg-lime-500/25";
     case "dazn":
       return "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25";
+    case "dazn_pass":
+      return "border-orange-400/40 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25";
     case "gaora":
       return "border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25";
     case "abema":
-      return "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25";
+      return "border-teal-400/40 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25";
     default:
-      return "border-white/15 bg-white/10 text-slate-200 hover:bg-white/15";
+      return "border-white/15 bg-slate-800/80 text-slate-200 hover:bg-slate-800";
   }
 }
 
@@ -1471,12 +1479,13 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                                           key={`${m.id}-${link.label}`}
                                           href={link.url}
                                           target="_blank"
-                                          rel="noopener noreferrer"
-                                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold transition ${getBroadcastButtonStyle(
-                                            link.brand
+                                          rel="noopener noreferrer sponsored"
+                                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${getBroadcastButtonStyle(
+                                            link.brand,
+                                            link.isPrimary
                                           )}`}
                                         >
-                                          <span>{link.label}で視聴</span>
+                                          <span>📺 {link.buttonText}</span>
                                           <ExternalLink className="h-2.5 w-2.5" />
                                         </a>
                                       ))}
@@ -1561,12 +1570,13 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                                   key={`${m.id}-recent-${link.label}`}
                                   href={link.url}
                                   target="_blank"
-                                  rel="noopener noreferrer"
+                                  rel="noopener noreferrer sponsored"
                                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${getBroadcastButtonStyle(
-                                    link.brand
+                                    link.brand,
+                                    link.isPrimary
                                   )}`}
                                 >
-                                  <span>{link.label}</span>
+                                  <span>📺 {link.buttonText}</span>
                                   <ExternalLink className="h-2.5 w-2.5" />
                                 </a>
                               ))}
@@ -1574,13 +1584,17 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
                           )}
                         </div>
                       ))}
-                      <p className="pt-1 text-right text-[10px] text-slate-500">
-                        ※配信状況は変更される場合があります
-                      </p>
                     </div>
                   )}
                 </section>
               </div>
+            )}
+
+            {/* 配信状況・PR注記 */}
+            {(upcomingMatches.length > 0 || recentMatches.length > 0) && (
+              <p className="px-1 text-center text-[11px] leading-relaxed text-slate-500 sm:text-right">
+                ※配信状況は変更される場合があります。一部リンクにはアフィリエイト広告（PR）が含まれます。
+              </p>
             )}
 
             {/* 補足フッター */}
