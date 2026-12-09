@@ -243,12 +243,12 @@ export async function GET() {
     const upcoming = allItems
       .filter((m) => m.status !== "FINISHED" && m.timestamp >= nowSec - 7200)
       .sort((a, b) => a.timestamp - b.timestamp)
-      .slice(0, 10);
+      .slice(0, 15);
 
     const recent = allItems
       .filter((m) => m.status === "FINISHED")
       .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, 5);
+      .slice(0, 8);
 
     return NextResponse.json({ upcoming, recent });
   } catch (err) {

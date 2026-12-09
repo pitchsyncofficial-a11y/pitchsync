@@ -212,7 +212,8 @@ export function getBroadcastInfo(
     lower.includes("プレミアリーグ") ||
     lower.includes("fa cup") ||
     lower.includes("faカップ") ||
-    lower.includes("community shield")
+    lower.includes("community shield") ||
+    lower.includes("コミュニティ・シールド")
   ) {
     return makeInfo(
       "U-NEXT（サッカーパック）",
@@ -241,6 +242,7 @@ export function getBroadcastInfo(
     lower.includes("conference league") ||
     lower.includes("カンファレンスリーグ") ||
     lower.includes("uefa super cup") ||
+    lower.includes("uefaスーパーカップ") ||
     lower === "cl" ||
     lower === "el" ||
     lower === "uecl"
@@ -278,7 +280,8 @@ export function getBroadcastInfo(
     lower.includes("primera division") ||
     lower.includes("copa del rey") ||
     lower.includes("コパ・デル・レイ") ||
-    lower.includes("supercopa de espana")
+    lower.includes("supercopa de espana") ||
+    lower.includes("スーペルコパ")
   ) {
     return makeInfo(
       "DAZN / U-NEXT",
@@ -313,12 +316,17 @@ export function getBroadcastInfo(
     lower.includes("coppa italia") ||
     lower.includes("コッパ・イタリア") ||
     lower.includes("supercoppa") ||
+    lower.includes("スーペルコッパ") ||
     lower.includes("bundesliga") ||
     lower.includes("ブンデスリーガ") ||
+    lower.includes("dfl-supercup") ||
+    lower.includes("dflスーパーカップ") ||
     lower.includes("ligue 1") ||
     lower.includes("リーグ・アン") ||
     lower.includes("coupe de france") ||
     lower.includes("クープ・ドゥ・フランス") ||
+    lower.includes("trophee des champions") ||
+    lower.includes("トロフェ・デ・シャンピオン") ||
     lower.includes("efl cup") ||
     lower.includes("carabao") ||
     lower.includes("カラバオ")
@@ -347,15 +355,19 @@ export function getBroadcastInfo(
     );
   }
 
-  // 6. 日本代表戦（SAMURAI BLUE：W杯予選・W杯・アジアカップ・国際親善試合・キリンカップ等）
+  // 6. 日本代表戦・代表国際大会（W杯・W杯予選・アジアカップ・ネーションズリーグ・国際親善試合・キリンカップ・EAFF等）
   if (
-    [1, 7, 10, 30, 2000].includes(id) ||
+    [1, 5, 7, 10, 24, 29, 30, 31, 32, 33, 34, 37, 2000].includes(id) ||
     code === "WC" ||
     lower.includes("world cup") ||
     lower.includes("asian cup") ||
+    lower.includes("nations league") ||
+    lower.includes("ネーションズリーグ") ||
     lower.includes("friendl") ||
     lower.includes("kirin") ||
+    lower.includes("キリン") ||
     lower.includes("eaff") ||
+    lower.includes("e-1") ||
     lower.includes("samurai blue") ||
     lower.includes("日本代表") ||
     lower.includes("国際親善") ||

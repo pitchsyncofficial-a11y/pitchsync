@@ -212,12 +212,20 @@ export function formatCompetitionNameJa(fixture: ApiFootballFixture): string {
   const rawName = fixture.league.name ?? "";
   const lower = rawName.toLowerCase();
 
-  // 日本代表・国際公式戦・親善試合
+  // 日本代表・国際公式戦・親善試合・ネーションズリーグ
   if (
     id === 30 ||
-    (lower.includes("world cup") && lower.includes("qualification"))
+    (lower.includes("world cup") &&
+      lower.includes("qualification") &&
+      lower.includes("asia"))
   ) {
     return "W杯アジア予選";
+  }
+  if (
+    [29, 31, 32, 33, 34, 37].includes(id) ||
+    (lower.includes("world cup") && lower.includes("qualification"))
+  ) {
+    return "W杯予選";
   }
   if (
     code === "WC" ||
@@ -228,13 +236,19 @@ export function formatCompetitionNameJa(fixture: ApiFootballFixture): string {
   ) {
     return "FIFAワールドカップ";
   }
+  if (id === 5 || lower.includes("nations league")) {
+    return "UEFAネーションズリーグ";
+  }
   if (id === 7 || lower.includes("asian cup")) {
     return "AFCアジアカップ";
+  }
+  if (id === 15 || lower.includes("club world cup")) {
+    return "FIFAクラブワールドカップ";
   }
   if (lower.includes("kirin")) {
     return "キリンチャレンジカップ";
   }
-  if (lower.includes("eaff") || lower.includes("e-1")) {
+  if (id === 24 || lower.includes("eaff") || lower.includes("e-1")) {
     return "EAFF E-1選手権";
   }
   if (id === 10 || lower.includes("friendl")) {
@@ -248,7 +262,7 @@ export function formatCompetitionNameJa(fixture: ApiFootballFixture): string {
     id === 2 ||
     lower.includes("champions league")
   ) {
-    return "CL";
+    return "UEFAチャンピオンズリーグ";
   }
   if (
     code === "EL" ||
@@ -256,7 +270,7 @@ export function formatCompetitionNameJa(fixture: ApiFootballFixture): string {
     id === 3 ||
     lower.includes("europa league")
   ) {
-    return "EL";
+    return "UEFAヨーロッパリーグ";
   }
   if (
     code === "ECL" ||
@@ -265,7 +279,7 @@ export function formatCompetitionNameJa(fixture: ApiFootballFixture): string {
     id === 848 ||
     lower.includes("conference league")
   ) {
-    return "UECL";
+    return "UEFAカンファレンスリーグ";
   }
   if (id === 531 || lower.includes("uefa super cup")) {
     return "UEFAスーパーカップ";

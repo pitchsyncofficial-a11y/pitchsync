@@ -48,7 +48,9 @@ function inferFlagFromLeague(league: string): string {
     lower.includes("fa cup") ||
     lower.includes("faカップ") ||
     lower.includes("carabao") ||
-    lower.includes("カラバオ")
+    lower.includes("カラバオ") ||
+    lower.includes("community shield") ||
+    lower.includes("コミュニティ・シールド")
   ) {
     return "ENG";
   }
@@ -56,7 +58,8 @@ function inferFlagFromLeague(league: string): string {
     lower.includes("serie a") ||
     lower.includes("セリエ") ||
     lower.includes("coppa italia") ||
-    lower.includes("コッパ")
+    lower.includes("コッパ") ||
+    lower.includes("スーペルコッパ")
   ) {
     return "IT";
   }
@@ -65,7 +68,8 @@ function inferFlagFromLeague(league: string): string {
     lower.includes("ラ・リーガ") ||
     lower.includes("primera") ||
     lower.includes("copa del rey") ||
-    lower.includes("コパ・デル・レイ")
+    lower.includes("コパ・デル・レイ") ||
+    lower.includes("スーペルコパ")
   ) {
     return "ES";
   }
@@ -73,7 +77,8 @@ function inferFlagFromLeague(league: string): string {
     lower.includes("bundesliga") ||
     lower.includes("ブンデス") ||
     lower.includes("pokal") ||
-    lower.includes("ポカール")
+    lower.includes("ポカール") ||
+    lower.includes("dfl")
   ) {
     return "DE";
   }
@@ -81,7 +86,8 @@ function inferFlagFromLeague(league: string): string {
     lower.includes("ligue 1") ||
     lower.includes("リーグ・アン") ||
     lower.includes("coupe de france") ||
-    lower.includes("クープ")
+    lower.includes("クープ") ||
+    lower.includes("トロフェ")
   ) {
     return "FR";
   }
@@ -90,9 +96,14 @@ function inferFlagFromLeague(league: string): string {
     lower.includes("日本") ||
     lower.includes("world cup") ||
     lower.includes("w杯") ||
+    lower.includes("ワールドカップ") ||
     lower.includes("asian cup") ||
+    lower.includes("アジアカップ") ||
     lower.includes("親善") ||
-    lower.includes("kirin")
+    lower.includes("kirin") ||
+    lower.includes("キリン") ||
+    lower.includes("eaff") ||
+    lower.includes("e-1")
   ) {
     return "JP";
   }
