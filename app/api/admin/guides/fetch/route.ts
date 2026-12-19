@@ -5,7 +5,9 @@ import { getCurrentFootballSeason } from "@/lib/football";
 import { shortenClubName } from "@/lib/master-data";
 import {
   API_FOOTBALL_GUIDE_LEAGUES,
+  KNOWN_ITALIAN_API_FOOTBALL_TEAM_IDS,
   findJapanesePlayersForMatch,
+  formatApiFootballRoundJa,
 } from "@/lib/match-guides";
 import type { ApiFootballFixture } from "@/lib/types";
 
@@ -24,6 +26,42 @@ function formatJstYmd(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * API-Football リーグ135（セリエA）の所属チームIDを動的取得し、
+ * 既知のイタリアクラブ辞書と合算した Set を返す
+ */
+async function resolveItalianTeamIds(
+  apiKey: string,
+  season: number
+): Promise<Set<number>> {
+  const ids = new Set<number>(KNOWN_ITALIAN_API_FOOTBALL_TEAM_IDS);
+
+  try {
+    const res = await fetch(
+      `${API_FOOTBALL_BASE_URL}/teams?league=135&season=${season}`,
+      {
+        method: "GET",
+        headers: { "x-apisports-key": apiKey },
+        cache: "no-store",
+      }
+    );
+    if (res.ok) {
+      const json = (await res.json()) as {
+        response?: Array<{ team?: { id?: number } }>;
+      };
+      for (const entry of json.response ?? []) {
+        if (typeof entry?.team?.id === "number") {
+          ids.add(entry.team.id);
+        }
+      }
+    }
+  } catch {
+    // 失敗時は既知のイタリアクラブ辞書にフォールバック
+  }
+
+  return ids;
+}
+
 export async function POST() {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "管理者認証が必要です。" }, { status: 401 });
@@ -40,8 +78,12 @@ export async function POST() {
   try {
     const now = new Date();
     const fromDate = formatJstYmd(now);
-    const toDate = formatJstYmd(new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000));
+    const toDate = formatJstYmd(
+      new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000)
+    );
     const season = getCurrentFootballSeason(now);
+
+    const italianTeamIds = await resolveItalianTeamIds(apiKey, season);
 
     const fetchedRows: Array<{
       fixture_id: number;
@@ -50,6 +92,10 @@ export async function POST() {
       kickoff_at: string;
       home_team: string;
       away_team: string;
+      home_logo: string | null;
+      away_logo: string | null;
+      is_italian_club: boolean;
+      round_label: string | null;
       japanese_players: string[];
       broadcasters: string[];
     }> = [];
@@ -75,7 +121,6 @@ export async function POST() {
 
           const json = (await res.json()) as {
             response?: ApiFootballFixture[];
-            errors?: Record<string, string> | string[];
           };
 
           const fixtures = json.response ?? [];
@@ -87,6 +132,22 @@ export async function POST() {
             const homeShort = shortenClubName(item.teams.home.name);
             const awayShort = shortenClubName(item.teams.away.name);
 
+            const homeLogo =
+              item.teams.home.logo ||
+              (item.teams.home.id
+                ? `https://media.api-sports.io/football/teams/${item.teams.home.id}.png`
+                : null);
+            const awayLogo =
+              item.teams.away.logo ||
+              (item.teams.away.id
+                ? `https://media.api-sports.io/football/teams/${item.teams.away.id}.png`
+                : null);
+
+            const isItalianClub =
+              Boolean(league.alwaysItalian) ||
+              italianTeamIds.has(item.teams.home.id) ||
+              italianTeamIds.has(item.teams.away.id);
+
             fetchedRows.push({
               fixture_id: item.fixture.id,
               league_key: league.leagueKey,
@@ -94,6 +155,10 @@ export async function POST() {
               kickoff_at: item.fixture.date,
               home_team: homeShort,
               away_team: awayShort,
+              home_logo: homeLogo,
+              away_logo: awayLogo,
+              is_italian_club: isItalianClub,
+              round_label: formatApiFootballRoundJa(item.league?.round),
               japanese_players: findJapanesePlayersForMatch(
                 item.teams.home.name,
                 item.teams.away.name
@@ -126,7 +191,6 @@ export async function POST() {
       });
     }
 
-    // 重複 fixture_id 排除
     const uniqueByFixtureId = new Map<number, (typeof fetchedRows)[number]>();
     for (const row of fetchedRows) {
       uniqueByFixtureId.set(row.fixture_id, row);
@@ -136,28 +200,24 @@ export async function POST() {
 
     const adminSupabase = createAdminClient();
 
-    // すでに登録済みの fixture_id を確認
     const { data: existingRows, error: selectError } = await adminSupabase
       .from("match_guides")
-      .select("id, fixture_id, kickoff_at")
+      .select("id, fixture_id")
       .in("fixture_id", fixtureIds);
 
     if (selectError) {
       return NextResponse.json(
         {
-          error: `match_guides の参照に失敗しました（テーブル未作成の場合はSQLを実行してください）: ${selectError.message}`,
+          error: `match_guides の参照に失敗しました（テーブル未作成・カラム未追加の場合はSQLを実行してください）: ${selectError.message}`,
         },
         { status: 500 }
       );
     }
 
-    const existingMap = new Map<number, { id: string; kickoff_at: string }>();
+    const existingMap = new Map<number, string>();
     for (const row of existingRows ?? []) {
       if (typeof row.fixture_id === "number") {
-        existingMap.set(row.fixture_id, {
-          id: row.id as string,
-          kickoff_at: row.kickoff_at as string,
-        });
+        existingMap.set(row.fixture_id, row.id as string);
       }
     }
 
@@ -170,6 +230,10 @@ export async function POST() {
         kickoff_at: r.kickoff_at,
         home_team: r.home_team,
         away_team: r.away_team,
+        home_logo: r.home_logo,
+        away_logo: r.away_logo,
+        is_italian_club: r.is_italian_club,
+        round_label: r.round_label,
         japanese_players: r.japanese_players,
         broadcasters: r.broadcasters,
         audio_type: "tbd" as const,
@@ -196,18 +260,23 @@ export async function POST() {
       inserted = toInsert.length;
     }
 
-    // 既存レコードは kickoff_at のみ最新化し、手動入力済みの実況・解説・音声区分・配信先は絶対に上書きしない
+    // 既存レコードは kickoff_at・ロゴ・is_italian_club・round_label のみ最新化し、
+    // 手動入力済みの commentator・analyst・audio_type・broadcasters・japanese_players は絶対に上書きしない
     for (const row of toUpdate) {
-      const existing = existingMap.get(row.fixture_id);
-      if (!existing) continue;
+      const existingId = existingMap.get(row.fixture_id);
+      if (!existingId) continue;
 
       const { error: updateError } = await adminSupabase
         .from("match_guides")
         .update({
           kickoff_at: row.kickoff_at,
+          home_logo: row.home_logo,
+          away_logo: row.away_logo,
+          is_italian_club: row.is_italian_club,
+          round_label: row.round_label,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", existing.id);
+        .eq("id", existingId);
 
       if (!updateError) {
         updated += 1;
@@ -221,7 +290,7 @@ export async function POST() {
       totalFetched: uniqueRows.length,
       dateRange: { from: fromDate, to: toDate },
       warnings: leagueErrors,
-      message: `${fromDate}〜${toDate} の試合を同期しました（新規 ${inserted}件 / 日時最新化 ${updated}件）`,
+      message: `${fromDate}〜${toDate} の試合を同期しました（新規 ${inserted}件 / 日時・ロゴ最新化 ${updated}件）`,
     });
   } catch (err) {
     return NextResponse.json(

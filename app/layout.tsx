@@ -13,9 +13,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE_TITLE = "PitchSync｜欧州サッカー試合日程をGoogleカレンダーに自動同期";
+const SITE_TITLE =
+  "CalcioNote（カルチョノート）｜セリエA試合日程・日本語実況＆カレンダー自動同期";
 const SITE_DESCRIPTION =
-  "推しクラブ・欧州5大リーグ日本人選手・日本代表（SAMURAI BLUE）の試合日程を、日本時間・配信先・スコア付きでGoogleカレンダーへ全自動同期。";
+  "セリエA特化メディア「CalcioNote（カルチョノート）」。日本語実況・解説、放送・配信ガイド、現地ニュース、Googleカレンダー＆iPhoneカレンダー同期に対応。";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
@@ -27,18 +28,18 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#090D16",
+  themeColor: "#111113",
 };
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  applicationName: "PitchSync",
+  applicationName: "CalcioNote",
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   openGraph: {
     type: "website",
     locale: "ja_JP",
-    siteName: "PitchSync",
+    siteName: "CalcioNote（カルチョノート）",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
@@ -49,7 +50,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "PitchSync",
+    title: "CalcioNote",
     statusBarStyle: "black-translucent",
   },
 };
@@ -60,7 +61,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ja"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full w-full max-w-full overflow-x-hidden antialiased`}
     >
-      <body className="relative min-h-full w-full max-w-full overflow-x-hidden flex flex-col bg-[#060913] text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="relative min-h-full w-full max-w-full overflow-x-hidden flex flex-col bg-[#111113] text-[#F4F4F5] selection:bg-[#F4F4F5]/20 selection:text-[#F4F4F5]">
         <ClubLogoBackdrop />
         <div className="relative z-10 flex min-h-full w-full max-w-full flex-1 flex-col overflow-x-hidden">
           {children}

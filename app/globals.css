@@ -1,8 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --background: #060913;
-  --foreground: #f1f5f9;
+  --background: #111113;
+  --foreground: #f4f4f5;
+  --surface: #1a1a1d;
+  --surface-hover: #222226;
+  --border: #2e2e32;
+  --muted: #a1a1aa;
 }
 
 @theme inline {
@@ -26,18 +30,10 @@ html {
 }
 
 body {
-  background-color: #060913;
-  color: #f1f5f9;
+  background-color: #111113;
+  color: #f4f4f5;
   font-family: var(--font-geist-sans), "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
   overflow-x: hidden;
-}
-
-/* スポーツテック風ピッチグリッド背景 */
-.pitch-grid {
-  background-image:
-    linear-gradient(to right, rgba(16, 185, 129, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(16, 185, 129, 0.05) 1px, transparent 1px);
-  background-size: 48px 48px;
 }
 
 /* 五大リーグロゴ斜め無限ループ（GPU軽量アニメーション） */
@@ -100,7 +96,7 @@ body {
   animation: pitch-progress-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* 横スクロールバー非表示（スマホ上部バッジバー等） */
+/* 横スクロールバー非表示 */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -109,21 +105,21 @@ body {
   scrollbar-width: none;
 }
 
-/* カスタムスクロールバー */
+/* カスタムスクロールバー（モノトーン） */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: #111113;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #2e2e32;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #3f3f46;
 }

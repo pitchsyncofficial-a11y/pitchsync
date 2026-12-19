@@ -6,12 +6,13 @@ import {
   isAdminAuthenticated,
 } from "@/lib/admin-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizeMatchGuideRow } from "@/lib/match-guides-server";
 import { AdminGuidesClient } from "@/components/AdminGuidesClient";
 import type { MatchGuideRecord } from "@/lib/match-guides";
 
 export const metadata: Metadata = {
-  title: "観戦ガイド管理 | PitchSync Admin",
-  description: "PitchSync 観戦・実況ガイド管理画面",
+  title: "試合・実況ガイド管理 | CalcioNote Admin",
+  description: "CalcioNote（カルチョノート）試合・実況ガイド管理画面",
   robots: {
     index: false,
     follow: false,
@@ -41,7 +42,9 @@ async function AdminGuidesGate() {
       if (error) {
         initialError = `match_guides の読み込みに失敗しました（テーブル未作成の場合はSQLを実行してください）: ${error.message}`;
       } else {
-        initialGuides = (data ?? []) as MatchGuideRecord[];
+        initialGuides = (data ?? []).map((row) =>
+          normalizeMatchGuideRow(row as Record<string, unknown>)
+        );
       }
     } catch (err) {
       initialError =
@@ -63,8 +66,8 @@ async function AdminGuidesGate() {
 
 function AdminGuidesFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center p-6">
-      <div className="h-48 w-full max-w-md animate-pulse rounded-3xl border border-white/10 bg-slate-900/80" />
+    <div className="flex min-h-screen items-center justify-center bg-[#111113] p-6">
+      <div className="h-48 w-full max-w-md animate-pulse rounded-xl border border-[#2E2E32] bg-[#1A1A1D]" />
     </div>
   );
 }

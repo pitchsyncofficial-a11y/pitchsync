@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizeMatchGuideRow } from "@/lib/match-guides-server";
 import type {
   MatchGuideAudioType,
   MatchGuideLeagueKey,
-  MatchGuideRecord,
 } from "@/lib/match-guides";
 
 const VALID_LEAGUE_KEYS = new Set<MatchGuideLeagueKey>([
-  "premier",
   "serie_a",
+  "coppa_italia",
+  "uefa",
+  "premier",
   "la_liga",
   "bundesliga",
-  "uefa",
 ]);
 
 const VALID_AUDIO_TYPES = new Set<MatchGuideAudioType>(["jp", "local", "tbd"]);
@@ -64,7 +65,9 @@ export async function GET() {
     }
 
     return NextResponse.json({
-      guides: (data ?? []) as MatchGuideRecord[],
+      guides: (data ?? []).map((row) =>
+        normalizeMatchGuideRow(row as Record<string, unknown>)
+      ),
     });
   } catch (err) {
     return NextResponse.json(

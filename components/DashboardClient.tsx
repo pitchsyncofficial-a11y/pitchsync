@@ -1017,38 +1017,54 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-transparent text-slate-100 pb-44 sm:pb-40">
       {/* ===== 固定トップヘッダー（ノッチ・セーフエリア対応） ===== */}
-      <header className="sticky top-0 z-30 w-full max-w-full overflow-hidden border-b border-white/10 bg-[#060913]/92 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex h-14 w-full max-w-6xl min-w-0 items-center justify-between gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/pitchsync-logo.png"
-              alt="PitchSync"
-              width={36}
-              height={36}
-              className="h-9 w-9 rounded-xl object-cover ring-1 ring-emerald-400/40 shadow-lg shadow-emerald-500/20"
-            />
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold tracking-tight text-white sm:text-lg">
-                Pitch<span className="text-emerald-400">Sync</span>
+      <header className="sticky top-0 z-30 w-full max-w-full overflow-hidden border-b border-[#2E2E32] bg-[#111113]/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 w-full max-w-6xl min-w-0 items-center justify-between gap-2 px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap"
+            >
+              <span className="text-base font-extrabold tracking-tight text-[#F4F4F5] sm:text-lg">
+                Calcio<span className="font-light text-[#A1A1AA]">Note</span>
               </span>
-              <span className="hidden rounded-md bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-400 sm:inline-block">
-                {initialSettings.season}/
+              <span className="hidden rounded bg-[#27272A] px-1.5 py-0.5 font-mono text-[10px] text-[#D4D4D8] sm:inline-block">
+                Sync {initialSettings.season}/
                 {String(initialSettings.season + 1).slice(-2)}
               </span>
-            </div>
-          </Link>
+            </Link>
+
+            <nav className="hidden items-center gap-1 md:flex">
+              <Link
+                href="/news"
+                className="rounded-md px-2.5 py-1 text-xs font-semibold text-[#A1A1AA] transition-colors hover:bg-[#1A1A1D] hover:text-[#F4F4F5]"
+              >
+                ニュース
+              </Link>
+              <Link
+                href="/schedule"
+                className="rounded-md px-2.5 py-1 text-xs font-semibold text-[#A1A1AA] transition-colors hover:bg-[#1A1A1D] hover:text-[#F4F4F5]"
+              >
+                試合日程
+              </Link>
+              <Link
+                href="/sync"
+                className="rounded-md px-2.5 py-1 text-xs font-semibold text-[#A1A1AA] transition-colors hover:bg-[#1A1A1D] hover:text-[#F4F4F5]"
+              >
+                同期ガイド
+              </Link>
+            </nav>
+          </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
             {/* 自動保存ステータス */}
             {saveStatus === "saving" && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#2E2E32] bg-[#27272A] px-2.5 py-1 text-[11px] font-medium text-[#D4D4D8]">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 <span>保存中</span>
               </span>
             )}
             {saveStatus === "saved" && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300/90">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#2E2E32] bg-[#1A1A1D] px-2.5 py-1 text-[11px] font-medium text-[#F4F4F5]">
                 保存済み ✓
               </span>
             )}
@@ -1063,7 +1079,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
             )}
 
             {initialSettings.email && (
-              <span className="hidden rounded-full border border-white/10 bg-slate-900/75 px-3 py-1 text-xs text-slate-300 md:inline-block">
+              <span className="hidden rounded-full border border-[#2E2E32] bg-[#1A1A1D] px-3 py-1 text-xs text-[#D4D4D8] md:inline-block">
                 {initialSettings.email}
               </span>
             )}
@@ -1072,7 +1088,7 @@ export function DashboardClient({ initialSettings }: DashboardClientProps) {
       </header>
 
       {/* ===== 画面上部の選択中バッジ（チップ）常時表示バー（横スクロール内側完結） ===== */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 w-full max-w-full overflow-hidden border-b border-white/10 bg-[#060913]/90 backdrop-blur-sm">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 w-full max-w-full overflow-hidden border-b border-[#2E2E32] bg-[#111113]/92 backdrop-blur-sm">
         <div className="mx-auto w-full max-w-6xl min-w-0 px-4 py-2.5 sm:px-6">
           <div className="flex w-full min-w-0 items-center gap-2">
             <span className="shrink-0 text-[11px] font-bold text-slate-400">

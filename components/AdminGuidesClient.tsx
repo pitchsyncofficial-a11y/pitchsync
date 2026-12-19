@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ClubEmblem } from "@/components/ClubEmblem";
 import { CountryFlag } from "@/components/CountryFlag";
 import {
   BROADCASTER_OPTIONS,
@@ -87,8 +88,8 @@ export function AdminGuidesClient({
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(new Set());
 
   const [selectedLeague, setSelectedLeague] = useState<
-    "all" | MatchGuideLeagueKey
-  >("all");
+    "all" | "italian" | MatchGuideLeagueKey
+  >("italian");
   const [fetchingApi, setFetchingApi] = useState(false);
   const [savingBulk, setSavingBulk] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -99,7 +100,9 @@ export function AdminGuidesClient({
 
   // X（Twitter）告知文生成モーダル
   const [xModalOpen, setXModalOpen] = useState(false);
-  const [xLeague, setXLeague] = useState<"all" | MatchGuideLeagueKey>("all");
+  const [xLeague, setXLeague] = useState<
+    "italian" | "all" | MatchGuideLeagueKey
+  >("italian");
   const [xDateKey, setXDateKey] = useState<string>("all");
   const [xOnlyJapanese, setXOnlyJapanese] = useState(false);
   const [xCustomText, setXCustomText] = useState<string | null>(null);
@@ -193,7 +196,9 @@ export function AdminGuidesClient({
         data.warnings && data.warnings.length > 0
           ? `（※一部警告: ${data.warnings.join(", ")}）`
           : "";
-      setStatusMsg(`${data.message ?? "今週の試合を取得しました。"}${warningText}`);
+      setStatusMsg(
+        `${data.message ?? "今週の試合を取得しました。"}${warningText}`
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "一括取得に失敗しました。"
@@ -324,7 +329,9 @@ export function AdminGuidesClient({
         })
       );
       setDirtyIds(new Set());
-      setStatusMsg(`${data.updatedCount ?? items.length}件の試合情報を一括保存しました。`);
+      setStatusMsg(
+        `${data.updatedCount ?? items.length}件の試合情報を一括保存しました。`
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "一括保存に失敗しました。"
@@ -342,9 +349,12 @@ export function AdminGuidesClient({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const res = await fetch(`/api/admin/guides?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(
+        `/api/admin/guides?id=${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+        }
+      );
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         throw new Error(data.error || "削除に失敗しました。");
@@ -365,10 +375,17 @@ export function AdminGuidesClient({
 
   const visibleGuides = useMemo(() => {
     if (selectedLeague === "all") return guides;
+    if (selectedLeague === "italian") {
+      return guides.filter(
+        (g) =>
+          g.league_key === "serie_a" ||
+          g.league_key === "coppa_italia" ||
+          g.is_italian_club
+      );
+    }
     return guides.filter((g) => g.league_key === selectedLeague);
   }, [guides, selectedLeague]);
 
-  // 編集中データも反映した最新のレコード一覧（X告知文生成で即時反映）
   const liveGuides = useMemo<MatchGuideRecord[]>(() => {
     return guides.map((g) => {
       const e = edits[g.id];
@@ -397,7 +414,15 @@ export function AdminGuidesClient({
 
   const generatedXDraft = useMemo(() => {
     const targets = liveGuides.filter((g) => {
-      if (xLeague !== "all" && g.league_key !== xLeague) return false;
+      if (xLeague === "italian") {
+        const isIt =
+          g.league_key === "serie_a" ||
+          g.league_key === "coppa_italia" ||
+          g.is_italian_club;
+        if (!isIt) return false;
+      } else if (xLeague !== "all" && g.league_key !== xLeague) {
+        return false;
+      }
       if (xDateKey !== "all" && getJstDateKey(g.kickoff_at) !== xDateKey) {
         return false;
       }
@@ -410,12 +435,14 @@ export function AdminGuidesClient({
         ? "今週"
         : availableDates.find((d) => d.key === xDateKey)?.label ?? "今週";
     const leagueLabel =
-      xLeague === "all"
-        ? ""
-        : ` ${
-            MATCH_GUIDE_LEAGUE_TABS.find((t) => t.key === xLeague)?.shortLabel ??
-            ""
-          }`;
+      xLeague === "italian"
+        ? " セリエA・イタリア勢"
+        : xLeague === "all"
+          ? ""
+          : ` ${
+              MATCH_GUIDE_LEAGUE_TABS.find((t) => t.key === xLeague)
+                ?.shortLabel ?? ""
+            }`;
 
     return buildXPostDraft(targets, `${dateLabel}${leagueLabel}`);
   }, [liveGuides, xLeague, xDateKey, xOnlyJapanese, availableDates]);
@@ -433,33 +460,32 @@ export function AdminGuidesClient({
     }
   };
 
-  // 未認証時はパスワードログインフォームを表示
   if (!authenticated) {
     return (
-      <div className="relative flex min-h-screen w-full items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md rounded-3xl border border-white/12 bg-slate-900/92 p-6 shadow-2xl shadow-black/60 backdrop-blur-md sm:p-8">
+      <div className="relative flex min-h-screen w-full items-center justify-center bg-[#111113] px-4 py-12">
+        <div className="w-full max-w-md rounded-xl border border-[#2E2E32] bg-[#1A1A1D] p-6 sm:p-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
-              <Lock className="h-5 w-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2E2E32] bg-[#27272A] text-[#F4F4F5]">
+              <Lock className="h-4 w-4" />
             </div>
             <div>
-              <h1 className="text-lg font-extrabold text-white">
-                PitchSync 観戦ガイド管理
+              <h1 className="text-lg font-extrabold text-[#F4F4F5]">
+                CalcioNote 管理画面
               </h1>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#A1A1AA]">
                 管理者パスワード（ADMIN_PASSWORD）で認証
               </p>
             </div>
           </div>
 
           {!initialConfigured && (
-            <div className="mt-5 rounded-xl border border-amber-400/35 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-200">
+            <div className="mt-5 rounded-lg border border-[#3F3F46] bg-[#111113] p-3.5 text-xs leading-relaxed text-[#D4D4D8]">
               環境変数{" "}
-              <code className="rounded bg-black/40 px-1 py-0.5 font-mono">
+              <code className="rounded bg-[#27272A] px-1 py-0.5 font-mono text-[#F4F4F5]">
                 ADMIN_PASSWORD
               </code>{" "}
               が未設定です。Vercel の Environment Variables または{" "}
-              <code className="rounded bg-black/40 px-1 py-0.5 font-mono">
+              <code className="rounded bg-[#27272A] px-1 py-0.5 font-mono text-[#F4F4F5]">
                 .env.local
               </code>{" "}
               に設定してください。
@@ -467,7 +493,7 @@ export function AdminGuidesClient({
           )}
 
           {errorMsg && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+            <div className="mt-4 flex items-center gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -477,7 +503,7 @@ export function AdminGuidesClient({
             <div>
               <label
                 htmlFor="admin-password"
-                className="mb-1.5 block text-xs font-semibold text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[#D4D4D8]"
               >
                 管理者パスワード
               </label>
@@ -488,14 +514,14 @@ export function AdminGuidesClient({
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 placeholder="ADMIN_PASSWORD を入力"
-                className="w-full rounded-xl border border-white/15 bg-slate-950/85 px-3.5 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                className="w-full rounded-lg border border-[#2E2E32] bg-[#111113] px-3.5 py-2.5 text-base text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F4F4F5] focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={loggingIn || !initialConfigured}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-5 py-3 text-sm font-extrabold text-[#111113] transition-colors hover:bg-white disabled:opacity-50 cursor-pointer"
             >
               {loggingIn ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -509,7 +535,7 @@ export function AdminGuidesClient({
           <div className="mt-5 text-center">
             <Link
               href="/"
-              className="text-xs font-semibold text-slate-400 transition hover:text-emerald-400"
+              className="text-xs font-semibold text-[#A1A1AA] transition-colors hover:text-[#F4F4F5]"
             >
               トップページへ戻る
             </Link>
@@ -519,27 +545,24 @@ export function AdminGuidesClient({
     );
   }
 
+  const italianCount = guides.filter(
+    (g) =>
+      g.league_key === "serie_a" ||
+      g.league_key === "coppa_italia" ||
+      g.is_italian_club
+  ).length;
+
   return (
-    <div className="relative flex min-h-screen w-full max-w-full flex-col overflow-x-hidden pb-20">
+    <div className="relative flex min-h-screen w-full max-w-full flex-col overflow-x-hidden bg-[#111113] pb-20">
       {/* ヘッダー */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060913]/94 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#2E2E32] bg-[#111113]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <Link href="/" className="flex items-center gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/pitchsync-logo.png"
-                alt="PitchSync"
-                width={32}
-                height={32}
-                className="h-8 w-8 rounded-lg object-cover ring-1 ring-emerald-400/40"
-              />
-              <span className="text-base font-bold text-white">
-                Pitch<span className="text-emerald-400">Sync</span>
-              </span>
+            <Link href="/" className="text-lg font-extrabold text-[#F4F4F5]">
+              Calcio<span className="font-light text-[#A1A1AA]">Note</span>
             </Link>
-            <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              観戦ガイド管理
+            <span className="rounded-md border border-[#2E2E32] bg-[#27272A] px-2 py-0.5 text-[11px] font-bold text-[#D4D4D8]">
+              試合・実況ガイド管理
             </span>
           </div>
 
@@ -547,7 +570,7 @@ export function AdminGuidesClient({
             <Link
               href="/"
               target="_blank"
-              className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:text-emerald-300"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#2E2E32] bg-[#1A1A1D] px-3 py-1.5 text-xs font-semibold text-[#D4D4D8] transition-colors hover:bg-[#222226] hover:text-[#F4F4F5]"
             >
               <span>公開ページを見る</span>
               <ExternalLink className="h-3 w-3" />
@@ -555,7 +578,7 @@ export function AdminGuidesClient({
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#2E2E32] bg-[#1A1A1D] px-3 py-1.5 text-xs font-semibold text-[#A1A1AA] transition-colors hover:bg-[#222226] hover:text-[#F4F4F5] cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>ログアウト</span>
@@ -566,23 +589,23 @@ export function AdminGuidesClient({
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6">
         {/* 操作ツールバー */}
-        <section className="rounded-3xl border border-white/12 bg-slate-900/90 p-5 shadow-xl backdrop-blur-md">
+        <section className="rounded-xl border border-[#2E2E32] bg-[#1A1A1D] p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h1 className="text-lg font-extrabold text-white sm:text-xl">
+              <h1 className="text-lg font-extrabold text-[#F4F4F5] sm:text-xl">
                 今週の試合ガイド クイック更新パネル
               </h1>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                API-Footballから今後8日間の試合を取得し、実況・解説・配信先を編集できます（既存試合の再取得時はキックオフ日時のみ更新され、手入力済みデータは保護されます）。
+              <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                API-FootballからセリエA・コッパ・イタリア・CL/EL/UECL・他主要リーグの今後8日間を一括取得します（既存試合は日時・ロゴ・イタリア勢フラグのみ更新し、手入力済みの実況・解説・音声区分・配信先は保護されます）。
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleFetchFromApiFootball}
                 disabled={fetchingApi}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:brightness-110 disabled:opacity-60 cursor-pointer sm:text-sm"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#F4F4F5] px-4 py-2.5 text-xs font-extrabold text-[#111113] transition-colors hover:bg-white disabled:opacity-60 cursor-pointer sm:text-sm"
               >
                 {fetchingApi ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -602,7 +625,7 @@ export function AdminGuidesClient({
                   setXCustomText(null);
                   setXModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/45 bg-sky-500/18 px-4 py-2.5 text-xs font-bold text-sky-100 transition hover:bg-sky-500/28 cursor-pointer sm:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E32] bg-[#27272A] px-4 py-2.5 text-xs font-bold text-[#F4F4F5] transition-colors hover:bg-[#323236] cursor-pointer sm:text-sm"
               >
                 <Share2 className="h-4 w-4" />
                 <span>X（Twitter）告知文を自動生成</span>
@@ -612,10 +635,10 @@ export function AdminGuidesClient({
                 type="button"
                 onClick={handleSaveAllDirty}
                 disabled={savingBulk || dirtyIds.size === 0}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-extrabold transition cursor-pointer sm:text-sm ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2.5 text-xs font-extrabold transition-colors sm:text-sm ${
                   dirtyIds.size > 0
-                    ? "border-amber-300/60 bg-amber-400 text-slate-950 shadow-md hover:bg-amber-300"
-                    : "border-white/10 bg-slate-800/60 text-slate-500 cursor-not-allowed"
+                    ? "border-[#F4F4F5] bg-[#F4F4F5] text-[#111113] hover:bg-white cursor-pointer"
+                    : "border-[#2E2E32] bg-[#111113] text-[#71717A] cursor-not-allowed"
                 }`}
               >
                 {savingBulk ? (
@@ -624,29 +647,45 @@ export function AdminGuidesClient({
                   <Save className="h-4 w-4" />
                 )}
                 <span>
-                  変更を一括保存{dirtyIds.size > 0 ? `（${dirtyIds.size}件）` : ""}
+                  変更を一括保存
+                  {dirtyIds.size > 0 ? `（${dirtyIds.size}件）` : ""}
                 </span>
               </button>
             </div>
           </div>
 
-          {/* ステータス・エラーメッセージ */}
           {statusMsg && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-2.5 text-xs font-semibold text-emerald-200">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#3F3F46] bg-[#111113] px-4 py-2.5 text-xs font-semibold text-[#F4F4F5]">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#F4F4F5]" />
               <span>{statusMsg}</span>
             </div>
           )}
 
           {errorMsg && (
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/12 px-4 py-2.5 text-xs font-semibold text-rose-200">
+            <div className="mt-4 flex items-center gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-200">
               <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {/* リーグ絞り込みタブ */}
-          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-4">
+          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-[#2E2E32] pt-4">
+            <button
+              type="button"
+              onClick={() => setSelectedLeague("italian")}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                selectedLeague === "italian"
+                  ? "border-[#F4F4F5] bg-[#F4F4F5] text-[#111113]"
+                  : "border-[#2E2E32] bg-[#27272A] text-[#D4D4D8] hover:bg-[#323236]"
+              }`}
+            >
+              <CountryFlag code="IT" size="xs" />
+              <span>イタリア勢すべて</span>
+              <span className="font-mono text-[10px] opacity-80">
+                {italianCount}
+              </span>
+            </button>
+
             {MATCH_GUIDE_LEAGUE_TABS.map((tab) => {
               const count =
                 tab.key === "all"
@@ -658,15 +697,15 @@ export function AdminGuidesClient({
                   key={tab.key}
                   type="button"
                   onClick={() => setSelectedLeague(tab.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
-                      : "border-white/10 bg-slate-950/70 text-slate-300 hover:border-white/25"
+                      ? "border-[#F4F4F5] bg-[#F4F4F5] text-[#111113]"
+                      : "border-[#2E2E32] bg-[#27272A] text-[#D4D4D8] hover:bg-[#323236]"
                   }`}
                 >
                   {tab.flagCode && <CountryFlag code={tab.flagCode} size="xs" />}
                   <span>{tab.label}</span>
-                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">
+                  <span className="font-mono text-[10px] opacity-80">
                     {count}
                   </span>
                 </button>
@@ -677,11 +716,11 @@ export function AdminGuidesClient({
 
         {/* クイック編集試合カード一覧 */}
         {visibleGuides.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-white/15 bg-slate-900/75 p-10 text-center">
-            <p className="text-sm font-bold text-white">
+          <div className="rounded-xl border border-[#2E2E32] bg-[#1A1A1D] p-10 text-center">
+            <p className="text-sm font-bold text-[#F4F4F5]">
               表示する試合データがありません
             </p>
-            <p className="mt-1.5 text-xs text-slate-400">
+            <p className="mt-1.5 text-xs text-[#A1A1AA]">
               上の「API-Footballから今週の試合を一括取得」ボタンを押して、今後8日間の試合を取り込んでください。
             </p>
           </div>
@@ -696,35 +735,54 @@ export function AdminGuidesClient({
               return (
                 <div
                   key={guide.id}
-                  className={`rounded-2xl border p-4 transition sm:p-5 ${
+                  className={`rounded-xl border p-4 transition-colors sm:p-5 ${
                     isDirty
-                      ? "border-amber-400/50 bg-slate-900/95 shadow-lg shadow-amber-950/25"
-                      : "border-white/10 bg-slate-900/88"
+                      ? "border-[#F4F4F5] bg-[#222226]"
+                      : "border-[#2E2E32] bg-[#1A1A1D]"
                   }`}
                 >
-                  {/* カードヘッダー */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2E2E32] pb-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-extrabold text-emerald-300">
+                      <span className="rounded-md bg-[#27272A] px-2.5 py-1 font-mono text-xs font-bold text-[#F4F4F5]">
                         {formatJstDateHeading(guide.kickoff_at)}{" "}
                         {formatJstTime(guide.kickoff_at)}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#2E2E32] bg-[#111113] px-2 py-0.5 text-[11px] font-semibold text-[#D4D4D8]">
                         <CountryFlag
                           code={getLeagueFlagCode(guide.league_key)}
                           size="xs"
                         />
                         <span>{guide.league_name}</span>
+                        {guide.round_label && (
+                          <span className="text-[#A1A1AA]">
+                            • {guide.round_label}
+                          </span>
+                        )}
                       </span>
-                      <h2 className="text-sm font-extrabold text-white sm:text-base">
-                        {guide.home_team}{" "}
-                        <span className="text-xs font-normal text-slate-500">
+                      {guide.is_italian_club && (
+                        <span className="rounded bg-[#F4F4F5] px-1.5 py-0.5 text-[10px] font-bold text-[#111113]">
+                          イタリア勢
+                        </span>
+                      )}
+                      <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#F4F4F5]">
+                        <ClubEmblem
+                          src={guide.home_logo}
+                          name={guide.home_team}
+                          size="sm"
+                        />
+                        <span>{guide.home_team}</span>
+                        <span className="text-xs font-normal text-[#A1A1AA]">
                           vs
-                        </span>{" "}
-                        {guide.away_team}
-                      </h2>
+                        </span>
+                        <span>{guide.away_team}</span>
+                        <ClubEmblem
+                          src={guide.away_logo}
+                          name={guide.away_team}
+                          size="sm"
+                        />
+                      </div>
                       {isDirty && (
-                        <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        <span className="rounded bg-[#F4F4F5] px-2 py-0.5 text-[10px] font-extrabold text-[#111113]">
                           未保存
                         </span>
                       )}
@@ -735,10 +793,10 @@ export function AdminGuidesClient({
                         type="button"
                         onClick={() => handleSaveSingle(guide.id)}
                         disabled={isSavingThis}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition-colors cursor-pointer ${
                           isDirty
-                            ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300"
-                            : "border border-white/15 bg-white/5 text-slate-200 hover:border-emerald-400/50 hover:text-emerald-300"
+                            ? "bg-[#F4F4F5] text-[#111113] hover:bg-white"
+                            : "border border-[#2E2E32] bg-[#27272A] text-[#D4D4D8] hover:bg-[#323236] hover:text-[#F4F4F5]"
                         }`}
                       >
                         {isSavingThis ? (
@@ -759,7 +817,7 @@ export function AdminGuidesClient({
                         }
                         disabled={isDeletingThis}
                         title="削除"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-300 transition hover:bg-rose-500/20 cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#2E2E32] bg-[#111113] text-[#A1A1AA] transition-colors hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
                       >
                         {isDeletingThis ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -772,9 +830,8 @@ export function AdminGuidesClient({
 
                   {/* 編集フォーム本体 */}
                   <div className="mt-4 grid gap-4 lg:grid-cols-12">
-                    {/* 配信先チェックボックス */}
                     <div className="lg:col-span-5">
-                      <p className="mb-2 text-[11px] font-bold text-slate-400">
+                      <p className="mb-2 text-[11px] font-bold text-[#A1A1AA]">
                         配信先（複数選択可）
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -783,10 +840,10 @@ export function AdminGuidesClient({
                           return (
                             <label
                               key={b}
-                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                                 checked
-                                  ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-100"
-                                  : "border-white/10 bg-slate-950/70 text-slate-400 hover:border-white/25 hover:text-slate-200"
+                                  ? "border-[#F4F4F5] bg-[#F4F4F5] text-[#111113]"
+                                  : "border-[#2E2E32] bg-[#111113] text-[#A1A1AA] hover:text-[#F4F4F5]"
                               }`}
                             >
                               <input
@@ -795,16 +852,18 @@ export function AdminGuidesClient({
                                 onChange={() => toggleBroadcaster(guide.id, b)}
                                 className="sr-only"
                               />
-                              <span>{checked ? "✓ " : ""}{b}</span>
+                              <span>
+                                {checked ? "✓ " : ""}
+                                {b}
+                              </span>
                             </label>
                           );
                         })}
                       </div>
                     </div>
 
-                    {/* 音声区分 */}
                     <div className="lg:col-span-3">
-                      <p className="mb-2 text-[11px] font-bold text-slate-400">
+                      <p className="mb-2 text-[11px] font-bold text-[#A1A1AA]">
                         音声区分
                       </p>
                       <div className="grid grid-cols-3 gap-1.5">
@@ -826,12 +885,10 @@ export function AdminGuidesClient({
                                   audio_type: opt.value,
                                 }))
                               }
-                              className={`rounded-lg border px-2 py-1.5 text-xs font-bold transition cursor-pointer ${
+                              className={`rounded-md border px-2 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                                 active
-                                  ? opt.value === "jp"
-                                    ? "border-emerald-400/60 bg-emerald-500/25 text-emerald-100"
-                                    : "border-sky-400/50 bg-sky-500/20 text-sky-100"
-                                  : "border-white/10 bg-slate-950/70 text-slate-400 hover:text-white"
+                                  ? "border-[#F4F4F5] bg-[#F4F4F5] text-[#111113]"
+                                  : "border-[#2E2E32] bg-[#111113] text-[#A1A1AA] hover:text-[#F4F4F5]"
                               }`}
                             >
                               {opt.label}
@@ -841,10 +898,9 @@ export function AdminGuidesClient({
                       </div>
                     </div>
 
-                    {/* 実況・解説・日本人選手 */}
                     <div className="grid gap-2.5 sm:grid-cols-3 lg:col-span-4">
                       <div>
-                        <label className="mb-1 block text-[11px] font-bold text-slate-400">
+                        <label className="mb-1 block text-[11px] font-bold text-[#A1A1AA]">
                           実況者名
                         </label>
                         <input
@@ -861,13 +917,13 @@ export function AdminGuidesClient({
                                   : prev.audio_type,
                             }));
                           }}
-                          placeholder="例: 西岡明彦"
-                          className="w-full rounded-xl border border-white/12 bg-slate-950/85 px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none"
+                          placeholder="例: 北川義隆"
+                          className="w-full rounded-lg border border-[#2E2E32] bg-[#111113] px-3 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F4F4F5] focus:outline-none"
                         />
                       </div>
 
                       <div>
-                        <label className="mb-1 block text-[11px] font-bold text-slate-400">
+                        <label className="mb-1 block text-[11px] font-bold text-[#A1A1AA]">
                           解説者名
                         </label>
                         <input
@@ -884,13 +940,13 @@ export function AdminGuidesClient({
                                   : prev.audio_type,
                             }));
                           }}
-                          placeholder="例: 林陵平"
-                          className="w-full rounded-xl border border-white/12 bg-slate-950/85 px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none"
+                          placeholder="例: 細江克弥"
+                          className="w-full rounded-lg border border-[#2E2E32] bg-[#111113] px-3 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F4F4F5] focus:outline-none"
                         />
                       </div>
 
                       <div>
-                        <label className="mb-1 block text-[11px] font-bold text-slate-400">
+                        <label className="mb-1 block text-[11px] font-bold text-[#A1A1AA]">
                           日本人選手（カンマ区切り）
                         </label>
                         <input
@@ -903,8 +959,8 @@ export function AdminGuidesClient({
                               japanesePlayersText: val,
                             }));
                           }}
-                          placeholder="例: 三笘薫, 遠藤航"
-                          className="w-full rounded-xl border border-white/12 bg-slate-950/85 px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:border-emerald-400 focus:outline-none"
+                          placeholder="例: 菅原由勢, 三笘薫"
+                          className="w-full rounded-lg border border-[#2E2E32] bg-[#111113] px-3 py-1.5 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F4F4F5] focus:outline-none"
                         />
                       </div>
                     </div>
@@ -922,39 +978,41 @@ export function AdminGuidesClient({
           role="dialog"
           aria-modal="true"
           aria-label="X告知文自動生成"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-xl rounded-3xl border border-emerald-500/30 bg-[#090D16] p-5 shadow-2xl sm:p-6">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="w-full max-w-xl rounded-xl border border-[#2E2E32] bg-[#1A1A1D] p-5 sm:p-6">
+            <div className="flex items-center justify-between border-b border-[#2E2E32] pb-3">
               <div className="flex items-center gap-2">
-                <Mic className="h-4 w-4 text-emerald-400" />
-                <h2 className="text-base font-extrabold text-white">
-                  X（Twitter）告知文を自動生成（140文字以内）
+                <Mic className="h-4 w-4 text-[#F4F4F5]" />
+                <h2 className="text-base font-extrabold text-[#F4F4F5]">
+                  CalcioNote X告知文を自動生成（140文字以内）
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setXModalOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-400 hover:text-white cursor-pointer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#2E2E32] bg-[#111113] text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* 抽出条件 */}
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-400">
+                <label className="mb-1 block text-xs font-bold text-[#A1A1AA]">
                   対象リーグ
                 </label>
                 <select
                   value={xLeague}
                   onChange={(e) => {
-                    setXLeague(e.target.value as "all" | MatchGuideLeagueKey);
+                    setXLeague(
+                      e.target.value as "italian" | "all" | MatchGuideLeagueKey
+                    );
                     setXCustomText(null);
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs font-semibold text-white focus:border-emerald-400 focus:outline-none"
+                  className="w-full rounded-lg border border-[#2E2E32] bg-[#111113] px-3 py-2 text-xs font-semibold text-[#F4F4F5] focus:border-[#F4F4F5] focus:outline-none"
                 >
+                  <option value="italian">イタリア勢すべて（セリエA・CL/EL・杯）</option>
                   {MATCH_GUIDE_LEAGUE_TABS.map((t) => (
                     <option key={t.key} value={t.key}>
                       {t.label}
@@ -964,7 +1022,7 @@ export function AdminGuidesClient({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-400">
+                <label className="mb-1 block text-xs font-bold text-[#A1A1AA]">
                   対象日付（JST）
                 </label>
                 <select
@@ -973,7 +1031,7 @@ export function AdminGuidesClient({
                     setXDateKey(e.target.value);
                     setXCustomText(null);
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs font-semibold text-white focus:border-emerald-400 focus:outline-none"
+                  className="w-full rounded-lg border border-[#2E2E32] bg-[#111113] px-3 py-2 text-xs font-semibold text-[#F4F4F5] focus:border-[#F4F4F5] focus:outline-none"
                 >
                   <option value="all">今週の全日程</option>
                   {availableDates.map((d) => (
@@ -986,7 +1044,7 @@ export function AdminGuidesClient({
             </div>
 
             <div className="mt-3 flex items-center justify-between">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#D4D4D8] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={xOnlyJapanese}
@@ -994,26 +1052,25 @@ export function AdminGuidesClient({
                     setXOnlyJapanese(e.target.checked);
                     setXCustomText(null);
                   }}
-                  className="h-4 w-4 accent-emerald-400"
+                  className="h-4 w-4 accent-[#F4F4F5]"
                 />
                 <span>日本人選手出場予定の試合のみ</span>
               </label>
 
               <span
                 className={`font-mono text-xs font-bold ${
-                  xCharCount <= 140 ? "text-emerald-400" : "text-rose-400"
+                  xCharCount <= 140 ? "text-[#F4F4F5]" : "text-rose-400"
                 }`}
               >
                 {xCharCount} / 140文字
               </span>
             </div>
 
-            {/* テキストエリア */}
             <textarea
               rows={6}
               value={xDisplayText}
               onChange={(e) => setXCustomText(e.target.value)}
-              className="mt-3 w-full rounded-2xl border border-white/15 bg-slate-950 p-3.5 text-sm leading-relaxed text-white focus:border-emerald-400 focus:outline-none"
+              className="mt-3 w-full rounded-lg border border-[#2E2E32] bg-[#111113] p-3.5 text-sm leading-relaxed text-[#F4F4F5] focus:border-[#F4F4F5] focus:outline-none"
             />
 
             <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
@@ -1021,7 +1078,7 @@ export function AdminGuidesClient({
                 <button
                   type="button"
                   onClick={() => setXCustomText(null)}
-                  className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  className="rounded-lg border border-[#2E2E32] bg-[#27272A] px-3 py-2 text-xs font-semibold text-[#D4D4D8] hover:text-[#F4F4F5] cursor-pointer"
                 >
                   自動生成に戻す
                 </button>
@@ -1033,7 +1090,7 @@ export function AdminGuidesClient({
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-xs font-bold text-sky-100 transition hover:bg-sky-500/25"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2E2E32] bg-[#27272A] px-4 py-2 text-xs font-bold text-[#F4F4F5] transition-colors hover:bg-[#323236]"
               >
                 <span>X投稿画面を開く</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -1042,7 +1099,7 @@ export function AdminGuidesClient({
               <button
                 type="button"
                 onClick={handleCopyX}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-300 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#F4F4F5] px-4 py-2 text-xs font-extrabold text-[#111113] transition-colors hover:bg-white cursor-pointer"
               >
                 {copiedX ? (
                   <>
